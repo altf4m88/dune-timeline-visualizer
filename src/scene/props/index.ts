@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Resolved } from '../../timeline/model';
 import type { Placement } from '../../timeline/placement';
-import { MAX_PADS, duneHeight, type Band, type Desert, type Pad } from '../desert';
+import { MAX_PADS, duneHeight, type Band, type Desert, type Pad, type Sightline } from '../desert';
 import { rng } from '../noise';
 import { GoldenPath, makeFrame } from '../path';
 import { eventLabelLift, eventLightHeight } from '../timeline';
@@ -23,6 +23,10 @@ import { Fires } from './fire';
 import { RakisBurning } from './rakis';
 import { SandtroutRun } from './runner';
 import { WeddingProcession } from './wedding';
+import { HarvesterRescue, RESCUE_SEEN } from './rescue';
+import { Banquet } from './banquet';
+import { SHIELD_SEEN, ShieldDome } from './shield';
+import { CROSSING_SEEN, FremenBand, OpenSandCrossing } from './crossing';
 import { Sietch } from './sietch';
 import { Harvester } from './harvester';
 import { Heighliner, buildImperialCamp } from './heighliner';
@@ -161,6 +165,14 @@ export class WorldProps {
   });
   private readonly preacher = new Preacher();
   private readonly falls = new ArrakeenFalls();
+  private readonly rescue = new HarvesterRescue();
+  private rescuePiece: Piece | null = null;
+  private readonly banquet = new Banquet();
+  private readonly shield = new ShieldDome();
+  private shieldPiece: Piece | null = null;
+  private readonly crossing = new OpenSandCrossing();
+  private crossingPiece: Piece | null = null;
+  private readonly band = new FremenBand();
   private fallsPiece: Piece | null = null;
   private arrivalPiece: Piece | null = null;
   /** The raid on Sietch Tabr: fire in its mouth and on the sand before it. */
@@ -214,6 +226,7 @@ export class WorldProps {
   private placement: Placement | null = null;
   private res: Resolved | null = null;
   private solved = false;
+  private sightlinesCleared = false;
 
   constructor(
     private readonly path: GoldenPath,
@@ -320,6 +333,30 @@ export class WorldProps {
         case 'preacher':
           piece.object = this.preacher.group;
           break;
+        case 'harvester-rescue':
+          piece.object = this.rescue.group;
+          piece.fit = (c, q) => this.rescue.fit(c, q);
+          piece.holdFor = RESCUE_SEEN;
+          this.rescuePiece = piece;
+          break;
+        case 'banquet':
+          piece.object = this.banquet.group;
+          break;
+        case 'shield-dome':
+          piece.object = this.shield.group;
+          piece.holdFor = SHIELD_SEEN;
+          this.shieldPiece = piece;
+          break;
+        case 'desert-crossing':
+          piece.object = this.crossing.group;
+          piece.fit = (c, q) => this.crossing.fit(c, q);
+          piece.holdFor = CROSSING_SEEN;
+          this.crossingPiece = piece;
+          break;
+        case 'fremen-band':
+          piece.object = this.band.group;
+          piece.fit = (c, q) => this.band.fit(c, q);
+          break;
         case 'arrakeen-falls':
           piece.object = this.falls.group;
           piece.holdFor = this.falls.landingTime;
@@ -396,6 +433,8 @@ export class WorldProps {
    * the longest of its scenes that play out from the viewer's arrival, if it has any.
    */
   tourHold(eventId: string): { what: string; seconds: number } | null {
+    // On true scale the scenes are sunk out of sight: nothing plays, so there is nothing to wait for.
+    if (this.presence < 0.5) return null;
     let hold: { what: string; seconds: number } | null = null;
     for (const p of this.pieces) {
       if (p.event === eventId && p.hold && (!hold || p.holdFor! > hold.seconds)) hold = { what: p.hold, seconds: p.holdFor! };
@@ -574,7 +613,8 @@ export class WorldProps {
     const rocks: Outcrop[] = [];
     const taken: Circle[] = [...this.footprints];
     const P = this.pathXZ;
-    const STEPS = 140;
+    // One stretch of rock about every 24 units of path.
+    const STEPS = Math.round(this.path.length / 24);
     for (let i = 0; i < STEPS; i++) {
       const { pos, along, away } = this.axes((i + rand()) / STEPS);
       // The camera's side is the emptier half of the map, so it gets two tries to the far side's one.
@@ -616,6 +656,29 @@ export class WorldProps {
       piece.own = around(k, 0);
       if (piece.moment !== undefined) piece.window = around(k, piece.moment);
     }
+  }
+
+  /**
+   * A strip from each event's point on the path out to its scene, when it has one (a moment, which
+   * plays out in front of the camera), about half as wide as the scene where it reaches it.
+   * Landmarks that stand all era long keep the forest round them.
+   */
+  private sightlines(p: Placement): Sightline[] {
+    const out: Sightline[] = [];
+    for (const piece of this.pieces) {
+      const t = p.events.get(piece.event)?.t;
+      const base = piece.base;
+      if (t === undefined || !base || piece.moment === undefined || piece.side === 'near' || !piece.grounded) continue;
+      const from = this.path.frameAt(t, this.frame).pos;
+      const extent = Math.max(...piece.footprint.map((c) => Math.hypot(c.x, c.z) + c.r));
+      out.push({
+        from: new THREE.Vector2(from.x, from.z),
+        to: new THREE.Vector2(base.center.x, base.center.z),
+        near: 18,
+        far: Math.min(extent * 0.5, 60),
+      });
+    }
+    return out;
   }
 
   /** Whether the camera has come to rest on this piece's own event. */
@@ -674,6 +737,11 @@ export class WorldProps {
       const t = p.events.get(this.riverPiece.event)?.t;
       const k = t === undefined ? -1 : ts.indexOf(t);
       this.riverBreakT = k > 0 ? (ts[k - 1] + ts[k]) / 2 : -Infinity;
+    }
+    // The forest stays out of the way between each event and its scenes, so they can be seen.
+    if (!this.sightlinesCleared && this.solved) {
+      this.sightlinesCleared = true;
+      this.desert.setSightlines(this.sightlines(p));
     }
     // The Fremen ride from the breach at the Emperor's camp, wherever placement put the two.
     if (this.breachPiece?.base && this.campPiece?.base) this.breach.aim(this.campPiece.base.center);
@@ -790,11 +858,16 @@ export class WorldProps {
   /** `settled`: the camera is at rest (not riding to an event), so scenes that play from the viewer's arrival can begin. */
   update(time: number, dt: number, focusT: number, viewportHeight: number, pixelRatio: number, settled = true): void {
     const era = this.focusEra(focusT);
-    const ease = Math.min(dt * 1.4, 1);
+    const slow = Math.min(dt * 1.4, 1);
+    // A moment's scene has only the back half of the ride to its event to come up in, under a
+    // second on a step from a neighbour, and plays from the camera's arrival: at an era's pace it
+    // would start a quarter sunk in the sand and still growing.
+    const quick = Math.min(dt * 3.2, 1);
     for (const piece of this.pieces) {
       const w = piece.window;
       const near = !w || (focusT >= w[0] && focusT <= w[1]);
       const target = era !== null && piece.eras.includes(era) && near ? 1 : 0;
+      const ease = w ? quick : slow;
       piece.vis = (piece.vis ?? 0) + (target - (piece.vis ?? 0)) * ease;
       if (Math.abs(target - piece.vis) < 1e-3) piece.vis = target;
     }
@@ -818,6 +891,11 @@ export class WorldProps {
     this.arrival.update(time, dt, this.dust, this.exhaust, this.arrivedAt(this.arrivalPiece, focusT, settled));
     this.preacher.update(time);
     this.falls.update(time, dt, this.smoke, this.spice, this.dust, this.exhaust, this.arrivedAt(this.fallsPiece, focusT, settled));
+    this.rescue.update(time, dt, this.dust, this.arrivedAt(this.rescuePiece, focusT, settled));
+    this.banquet.update(time);
+    this.shield.update(time, dt, this.arrivedAt(this.shieldPiece, focusT, settled));
+    this.crossing.update(time, dt, this.dust, this.arrivedAt(this.crossingPiece, focusT, settled));
+    this.band.update(time);
     this.raid.update(time, dt, this.smoke, this.spice);
     // The band of Fremen is not coming home while the sietch burns.
     this.sietch.band.group.visible = !this.raidPiece || this.amount(this.raidPiece) < 0.5;

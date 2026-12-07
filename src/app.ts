@@ -7,7 +7,7 @@ import { SkyLight } from './scene/skies';
 import { ArrakisMap } from './scene/map/arrakis-map';
 import { PLACES } from './data/arrakis';
 import { WorldProps } from './scene/props';
-import { GoldenPath, createPathMesh, makeFrame, type PathFrame } from './scene/path';
+import { GoldenPath, PATH_HALF_X, createPathMesh, makeFrame, type PathFrame } from './scene/path';
 import { TimelineLayer, type Layers } from './scene/timeline';
 import { World } from './scene/world';
 import { CATEGORY_GLYPH, CATEGORY_LABEL, CERTAINTY_LABEL, MODE_LABEL, NOVEL_COLOR, formatYear } from './timeline/format';
@@ -140,6 +140,12 @@ export function createApp(): void {
   const scaleOf = (r: Resolved, mode: ScaleMode): Scale => (mode === 'story' ? r.narrative : r.linear);
   let current: Placement = placementFrom(res, scaleOf(res, state.scale));
   let morph: { from: Placement; to: Placement; k: number; duration: number; w0: number; w1: number } | null = null;
+  /**
+   * The camera was on its way to the chosen event when the scale began sliding it elsewhere. The
+   * flight would end where the event was, so it is dropped, the camera is carried along with the
+   * event as one at rest is, and it finishes its approach once the slide is over.
+   */
+  let outrun = false;
   /** 1 = story scale, 0 = true scale; set pieces sink away as it falls. */
   let storyWeight = 1;
 
@@ -165,6 +171,12 @@ export function createApp(): void {
     skyLight.layout(p, res);
     scrubber.layout(p, res);
     pathMesh.setBands(p.eras.map((t, i) => ({ t: i === 0 ? 0 : t, color: ERA_TONES[i % 2] })));
+    keepSceneClear();
+  }
+  /** Other events' labels stay off the chosen event's scene (on true scale there is none to see). */
+  function keepSceneClear(): void {
+    const id = state.selected;
+    layer.setKeepClear(id && storyWeight > 0.5 ? props.sceneSamples(id).flatMap((s) => s.points) : []);
   }
   applyPlacement(current);
 
@@ -176,8 +188,11 @@ export function createApp(): void {
       storyWeight = w1;
       props.setStoryWeight(w1);
       applyPlacement(to);
+      // Nothing slides, so nothing carries the camera along: cut to where the chosen event now is.
+      if (state.selected) flyToEvent(state.selected);
       return;
     }
+    outrun = false;
     morph = { from: current, to, k: 0, duration: 1.4, w0: storyWeight, w1 };
   }
 
@@ -304,12 +319,34 @@ export function createApp(): void {
     return [Math.cos(bearing) * r, a[1] + (b[1] - a[1]) * k, Math.sin(bearing) * r];
   };
 
+  /** Along the path's general run, which its bends wind about: the heading a long ride settles on. */
+  const RUN = new THREE.Vector3(1, 0, 0);
+  /** A ride this long (in units of path) keeps to the thread all the way; one of `CRUISE_FULL` leaves it entirely. */
+  const CRUISE_FROM = 320;
+  const CRUISE_FULL = 1100;
+  /** Over this much path a ride leaves the thread for its cruise, and comes back to it. */
+  const CRUISE_EDGE = 260;
+  /**
+   * How far from the path's middle line the camera cruises, and how much higher than its angle
+   * alone would put it: out beyond the path's widest bends on its own side, so the thread never
+   * swings through it, and above the rock and the set pieces standing there.
+   */
+  const CRUISE_DISTANCE = 300;
+  const CRUISE_LIFT = 100;
+  /** What a radian of turning the view costs a ride, in units of travel: a bend takes time to look round. */
+  const TURN_COST = 200;
+
   /**
    * Travel along the golden path to moment t1, ending at the given target and eye. The camera
-   * rides beside the thread at the same angle it had, through every bend in between, rather than
-   * cutting across. Pace follows how much timeline lies between: a step to a neighbour takes
-   * about two seconds, a jump across eras up to six, pulling back a little at speed so the ground
-   * going by stays readable.
+   * rides beside the thread at the same angle it had, through the bends in between, rather than
+   * cutting across. A long ride cannot: at its pace every bend would whip the view round and back,
+   * several times a second. It lifts off the thread instead, cruises straight above the path's
+   * general run with the bends winding past below, and comes back down to the thread at its end.
+   *
+   * Pace follows what the viewer sees go by, not the length of path alone: the ground covered by
+   * the eye or the focus, whichever is more, and the turning of the view, so a bend is taken
+   * slowly and a straight quickly. A step to a neighbour takes about two seconds, a jump across
+   * eras up to six. A ride that takes over from one still under way keeps its speed.
    */
   function rideTo(t1: number, endTarget: THREE.Vector3, endEye: THREE.Vector3, done?: () => void): void {
     if (reducedMotion.matches) {
@@ -331,20 +368,83 @@ export function createApp(): void {
     const view0 = toLocal(eye0.clone().sub(target0), f0);
     const view1 = toLocal(endEye.clone().sub(endTarget), f1);
     const distance = Math.abs(t1 - t0) * path.length;
-    const duration = THREE.MathUtils.clamp(1.6 + distance / 320, 1.8, 6);
     const pullBack = Math.min(distance / 1400, 1) * 0.55;
+    const cruise = THREE.MathUtils.smoothstep(distance, CRUISE_FROM, CRUISE_FULL);
+    const edge = THREE.MathUtils.clamp(CRUISE_EDGE / Math.max(distance, 1), 0.2, 0.5);
+    const ease = THREE.MathUtils.smootherstep;
     const f = makeFrame();
     const off = new THREE.Vector3();
+    const straight = new THREE.Vector3();
+    /** The ride's shape: where the eye and the focus are at k, from 0 at its start to 1 at its end. */
+    const route = (k: number, eye: THREE.Vector3, target: THREE.Vector3): void => {
+      path.frameAt(t0 + (t1 - t0) * k, f);
+      // Off the thread: the frame the camera is carried in turns from the path's own, bend by
+      // bend, to its general run, and its origin moves from the thread to the path's middle line.
+      const up = ease(k, 0, edge);
+      const down = ease(1 - k, 0, edge);
+      const w = cruise * up * down;
+      if (w > 0) {
+        // Its heading comes round once, from the tangent the ride leaves on to the general run,
+        // and once more onto the tangent it arrives on. Blending the thread's own tangent out
+        // instead would let the bends under the climb swing the view one way and then back.
+        straight.copy(k < 0.5 ? f0.tangent : f1.tangent).lerp(RUN, k < 0.5 ? up : down);
+        f.tangent.lerp(straight.normalize(), cruise).normalize();
+        f.side.crossVectors(UP, f.tangent).normalize();
+        f.pos.z *= 1 - w;
+      }
+      fromLocal(lerpLocal(aim0, aim1, k), f, target).add(f.pos);
+      const view = lerpView(view0, view1, k);
+      const near = 1 + pullBack * Math.sin(Math.PI * k);
+      const far = Math.max(near, CRUISE_DISTANCE / Math.max(Math.hypot(view[0], view[1], view[2]), 1));
+      const s = near + (far - near) * w;
+      eye.copy(target).add(fromLocal([view[0] * s, view[1] * s + CRUISE_LIFT * w, view[2] * s], f, off));
+    };
+
+    // What the viewer sees go by, summed along the ride; the clock then runs evenly over that
+    // rather than over the length of path, which would rush every bend.
+    const N = THREE.MathUtils.clamp(Math.ceil(distance / 8), 32, 640);
+    const seen = new Float32Array(N + 1);
+    const eyeA = new THREE.Vector3();
+    const eyeB = new THREE.Vector3();
+    const aimA = new THREE.Vector3();
+    const aimB = new THREE.Vector3();
+    const start = new THREE.Vector3();
+    route(0, eyeA, aimA);
+    let bearing = Math.atan2(aimA.z - eyeA.z, aimA.x - eyeA.x);
+    for (let i = 1; i <= N; i++) {
+      route(i / N, eyeB, aimB);
+      if (i === 1) start.copy(eyeB).sub(eyeA);
+      const b = Math.atan2(aimB.z - eyeB.z, aimB.x - eyeB.x);
+      const turn = Math.abs(Math.atan2(Math.sin(b - bearing), Math.cos(b - bearing)));
+      seen[i] = seen[i - 1] + Math.hypot(Math.max(eyeB.distanceTo(eyeA), aimB.distanceTo(aimA)), TURN_COST * turn);
+      bearing = b;
+      eyeA.copy(eyeB);
+      aimA.copy(aimB);
+    }
+    const total = seen[N];
+    if (!(total > 1e-3)) {
+      // Nowhere to go: already there.
+      world.flyTo(endEye, endTarget, 0, done);
+      return;
+    }
+    const duration = THREE.MathUtils.clamp(1.6 + total / 320, 1.8, 6);
+    // Taking over from a flight still in the air, the ride starts at the speed the eye already
+    // has along its first stretch, instead of stopping the camera dead to set off again.
+    const along = start.lengthSq() > 1e-9 ? Math.max(world.velocity.dot(start.normalize()), 0) : 0;
+    const lead = (along * duration) / total;
+    let i = 0;
     world.flyAlong(
-      (k, eye, target) => {
-        path.frameAt(t0 + (t1 - t0) * k, f);
-        fromLocal(lerpLocal(aim0, aim1, k), f, target).add(f.pos);
-        const view = lerpView(view0, view1, k);
-        const s = 1 + pullBack * Math.sin(Math.PI * k);
-        eye.copy(target).add(fromLocal([view[0] * s, view[1] * s, view[2] * s], f, off));
+      (p, eye, target) => {
+        // p is the share of all that seen so far; find where along the ride that is.
+        const at = p * total;
+        while (i < N - 1 && seen[i + 1] < at) i++;
+        while (i > 0 && seen[i] > at) i--;
+        const span = seen[i + 1] - seen[i];
+        route((i + (span > 0 ? THREE.MathUtils.clamp((at - seen[i]) / span, 0, 1) : 0)) / N, eye, target);
       },
       duration,
       done,
+      lead,
     );
   }
 
@@ -353,13 +453,16 @@ export function createApp(): void {
     const t = layer.eventT(id);
     if (!pose || t === null) return;
     rideTo(t, pose.target, pose.eye, done);
+    world.setGoal(id);
   }
 
   function overviewPose(): { eye: THREE.Vector3; target: THREE.Vector3 } {
     const portrait = world.width / world.height < 1;
+    // Framed for a path 2700 long; a longer one is seen from proportionally further off.
+    const k = PATH_HALF_X / 1350;
     return portrait
-      ? { eye: new THREE.Vector3(-2150, 1550, 300), target: new THREE.Vector3(80, 0, 0) }
-      : { eye: new THREE.Vector3(0, 1250, 1600), target: new THREE.Vector3(0, 0, 40) };
+      ? { eye: new THREE.Vector3(-2150, 1550, 300).multiplyScalar(k), target: new THREE.Vector3(80, 0, 0).multiplyScalar(k) }
+      : { eye: new THREE.Vector3(0, 1250, 1600).multiplyScalar(k), target: new THREE.Vector3(0, 0, 40).multiplyScalar(k) };
   }
 
   function overview(): void {
@@ -392,8 +495,11 @@ export function createApp(): void {
   }
 
   // ── Selection & hover ────────────────────────────────────────────────────────────────────
-  function select(id: string | null, opts: { fly?: boolean; done?: () => void } = {}): void {
-    const { fly = true, done } = opts;
+  function select(id: string | null, opts: { fly?: boolean; done?: () => void; tour?: boolean } = {}): void {
+    const { fly = true, done, tour = false } = opts;
+    // Any choice but the tour's own ends the tour: from the card, the search, the index, the
+    // timeline bar or a link. The tour would otherwise wait for ever on the flight this replaces.
+    if (!tour) stopTour();
     // Choosing an event from anywhere (the map's own cards, search, the index) goes back to the path.
     if (id && mapOpen) leaveMap();
     if (id && !res.byId.has(id)) id = null;
@@ -408,6 +514,7 @@ export function createApp(): void {
     }
     state.selected = id;
     layer.setSelected(id);
+    keepSceneClear();
     scrubber.setSelected(id);
     if (id) {
       renderPanel();
@@ -548,6 +655,8 @@ export function createApp(): void {
   let tourShown = -1;
   /** Whether the hint is saying what the tour waits for, so moving on takes it away. */
   let holding = false;
+  /** The stop the tour is on its way to; it has arrived once the camera is at rest there. */
+  let tourStop: string | null = null;
   const tourBtn = $('#btn-tour');
   /** The era a tour begins in when no moment is chosen: The Coming of Muad'Dib, Dune's own. */
   const TOUR_FROM = 'muaddib';
@@ -560,6 +669,7 @@ export function createApp(): void {
     if (!state.touring) return;
     state.touring = false;
     tourAt = null;
+    tourStop = null;
     tourBtn.setAttribute('aria-pressed', 'false');
     tourProgress(0);
     endHold();
@@ -576,23 +686,29 @@ export function createApp(): void {
       ? list.find((e) => e.s > cur.s)
       : (list.find((e) => res.eras[e.eraIndex]?.id === TOUR_FROM) ?? list[0]);
     if (!next) {
+      // Said, or the ring just empties and the tour seems to have stopped on its own.
       stopTour();
+      flashHint('The tour ends here.');
       return;
     }
-    select(next.id, {
-      done: () => {
-        if (!state.touring) return;
-        // Long enough to read the card, or for the event's scene to play through, whichever is
-        // longer; a scene that holds the tour says so, or the wait looks like the tour has stalled.
-        const hold = props.tourHold(next.id);
-        tourStay = Math.max(reducedMotion.matches ? 9 : 6.5, hold?.seconds ?? 0);
-        tourAt = elapsed + tourStay;
-        if (hold) {
-          showHint(`The tour stays here ${hold.what}.`);
-          holding = true;
-        }
-      },
-    });
+    tourStop = next.id;
+    select(next.id, { tour: true });
+  }
+  /**
+   * The camera has come to rest at a stop: the stay there begins. Watched for in the frame loop
+   * rather than left to the flight to report, since a flight can be replaced by another on its way
+   * (the scale changed under it, say) and would then never report.
+   */
+  function tourArrived(id: string): void {
+    // Long enough to read the card, or for the event's scene to play through, whichever is
+    // longer; a scene that holds the tour says so, or the wait looks like the tour has stalled.
+    const hold = props.tourHold(id);
+    tourStay = Math.max(reducedMotion.matches ? 9 : 6.5, hold?.seconds ?? 0);
+    tourAt = elapsed + tourStay;
+    if (hold) {
+      showHint(`The tour stays here ${hold.what}.`);
+      holding = true;
+    }
   }
   /** Fill the ring round the Tour button, 0..1, as the stay at the current stop runs out. */
   function tourProgress(k: number): void {
@@ -1059,6 +1175,11 @@ export function createApp(): void {
       tourAt = null;
       tourStep();
     }
+    if (state.touring && tourStop && !world.isFlying() && !morph) {
+      const id = tourStop;
+      tourStop = null;
+      tourArrived(id);
+    }
     if (state.touring && tourAt !== null) tourProgress(1 - Math.max(tourAt - elapsed, 0) / tourStay);
 
     // On the map, nothing of the timeline needs moving: its scene is not even drawn.
@@ -1080,9 +1201,12 @@ export function createApp(): void {
       props.setStoryWeight(storyWeight);
       applyPlacement(blendPlacement(morph.from, morph.to, e));
       if (morph.k >= 1) morph = null;
-      if (sel && had && layer.eventPosition(sel, followNext) && !world.isFlying()) {
-        world.translate(followNext.sub(followPrev));
+      if (sel && had && layer.eventPosition(sel, followNext)) {
+        if (world.goal() === sel) outrun = true;
+        // (Carrying the camera ends its flight; any other flight, to the overview say, goes on.)
+        if (outrun || !world.isFlying()) world.translate(followNext.sub(followPrev));
       }
+      if (!morph && outrun && sel) flyToEvent(sel);
     }
 
     world.update(dt);

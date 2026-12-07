@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RIVER_POINTS, duneHeight, riverGround, type RiverCourse } from '../desert';
-import { wormBodyAssets } from './sandworm';
+import { LETO_BODY, LETO_FLATTEN, buildLetoBody } from './leto';
 
 /**
  * The course in the piece's local frame (x along the path, -z away from it): a U opening away from
@@ -21,13 +21,17 @@ const COURSE: [number, number][] = [
 ];
 /**
  * Where the bridge crosses: on the left arm, well to the side of the event's light and label, which
- * stand in the middle of the view; and on the left, because the event's card covers the right.
+ * stand in the middle of the view; and on the left, because the event's card covers the right. Far
+ * enough up the arm that Leto II's body, carried down toward the bend from it, lies in open water
+ * left of his death's light and name rather than behind them.
  */
-const BRIDGE: [number, number] = [-110, 68];
+const BRIDGE: [number, number] = [-172, 37];
 const HALF_WIDTH = 21;
 const BANK = 34;
 /** The bridge: deck height above the water, and how far out its abutments stand from its middle. */
 const DECK_Y = 14;
+/** The bridge deck's width, between its parapets' outer faces: whatever crosses it must fit. */
+export const DECK_WIDTH = 10;
 const ABUTMENT = 47;
 /** The Royal Road: half its width, its run either side of the bridge, and its ramps up to the deck. */
 const ROAD_HALF = 6;
@@ -144,8 +148,9 @@ export class IdahoRiver {
       vertexColors: true,
       transparent: true,
       // No environment map to reflect, so a metallic surface would render black: keep it a lit,
-      // glossy dielectric and let the ripples catch the sun.
-      roughness: 0.22,
+      // glossy dielectric and let the ripples catch the sun. Not too glossy: looking into the low
+      // sun, a sharp glint blooms into a glare that hides the bridge and the procession on it.
+      roughness: 0.5,
       metalness: 0,
       depthWrite: false,
     });
@@ -183,23 +188,19 @@ export class IdahoRiver {
     for (const s of [-1, 1]) {
       box(this.bridge, 6, deckY + 8, 9, s * 19, deckY / 2 - 4, 0); // pier in the water
       box(this.bridge, 9, deckY + 10, 12, s * ABUTMENT, deckY / 2 - 5, 0); // abutment on the bank
-      box(this.cut, 38, 3, 10, s * 28, deckY, 0); // deck
+      box(this.cut, 38, 3, DECK_WIDTH, s * 28, deckY, 0); // deck
       box(this.cut, 38, 2.2, 0.8, s * 28, deckY + 2.6, 4.6); // parapets
       box(this.cut, 38, 2.2, 0.8, s * 28, deckY + 2.6, -4.6);
       box(this.cut, 4, 3.4, 9, s * 10, deckY - 0.4, 0, s * 0.35); // broken, sagging end
       box(this.whole, 94, 2.2, 0.8, 0, deckY + 2.6, s * 4.6); // parapets
     }
-    box(this.whole, 94, 3, 10, 0, deckY, 0); // deck
-    box(this.cut, 17, 2.6, 10, 2, 0.2, 6, 0.42); // the cut span, fallen
+    box(this.whole, 94, 3, DECK_WIDTH, 0, deckY, 0); // deck
+    box(this.cut, 17, 2.6, DECK_WIDTH, 2, 0.2, 6, 0.42); // the cut span, fallen
     this.bridge.add(this.whole, this.cut);
     this.group.add(this.bridge);
 
-    // Leto II's body in the water below the bridge: a worm's rings, half under, thinning to the tail.
-    const { segment, material } = wormBodyAssets();
-    this.body = new THREE.InstancedMesh(segment, material, 12);
-    const c = new THREE.Color();
-    // Pale against the dark water, so it reads from the path.
-    for (let i = 0; i < 12; i++) this.body.setColorAt(i, c.set('#c2ae92').offsetHSL(0, 0, i % 2 ? -0.05 : 0.02));
+    // Leto II's body in the water below the bridge, the same body that rode the Royal Cart over it.
+    this.body = buildLetoBody();
     this.group.add(this.body);
 
     // Sandtrout leaving the body.
@@ -213,7 +214,8 @@ export class IdahoRiver {
         angle: Math.random() * Math.PI * 2,
         reach: 10 + Math.random() * 30,
         offset: Math.random() * SPREAD,
-        size: 0.7 + Math.random() * 0.8,
+        // Small beside his body, but not so small that the swarm leaving it vanishes from the path.
+        size: 0.42 + Math.random() * 0.48,
       });
     }
     this.trout.frustumCulled = false;
@@ -347,18 +349,17 @@ export class IdahoRiver {
     // which with θ = atan2(fx, fz) is (fz, -fx), perpendicular to the flow (fx, fz).
     this.bridge.rotation.y = Math.atan2(this.flow.x, this.flow.z);
 
-    // His body from just below the bridge, downstream: drawn larger than life like everything here,
-    // and riding high in the current, so it reads from the path.
-    for (let i = 0; i < 12; i++) {
-      const r = 7.5 - i * 0.32;
-      const along = 10 + i * 6.4;
-      const a = this.v.copy(this.bridgeAt).addScaledVector(this.flow, along);
-      a.x += Math.sin(i * 0.5) * 3.5;
-      a.y = this.levelLocal - r * 0.05 - i * 0.15;
-      this.q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), this.flow);
-      this.m.compose(a, this.q, new THREE.Vector3(r, r * 0.9, 7));
+    // His body from just below the bridge, face first, carried downstream: riding high in the
+    // current so it reads from the path, the tail sinking and swung a little by the water.
+    this.q.setFromUnitVectors(new THREE.Vector3(0, 0, 1), this.flow);
+    LETO_BODY.forEach(({ along, r, len }, i) => {
+      const a = this.v.copy(this.bridgeAt).addScaledVector(this.flow, 10 + along);
+      // Swung by the water in proportion to his girth, and sinking toward the tail.
+      a.x += Math.sin(i * 0.5) * r * 0.45;
+      a.y = this.levelLocal - r * 0.05 - i * r * 0.03;
+      this.m.compose(a, this.q, new THREE.Vector3(r, r * LETO_FLATTEN, len));
       this.body.setMatrixAt(i, this.m);
-    }
+    });
     this.body.instanceMatrix.needsUpdate = true;
   }
 

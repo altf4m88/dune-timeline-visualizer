@@ -22,7 +22,9 @@ npm run e2e       # browser tests against the build (see Tests below)
   walks on through the great moments to *Chapterhouse*, and the ten thousand years before are there to explore
   (a tour started from any chosen moment goes on from there). A link to an event (`#jamis-duel`) skips all of
   it and goes straight there. While touring, a ring round the Tour button fills as each stop's time runs out,
-  and where a scene holds the tour (a landing, the battle) a line says what it is waiting for.
+  and where a scene holds the tour (a landing, the battle) a line says what it is waiting for. Choosing an
+  event yourself (a light, the card's Earlier and Later, search, the arrow keys) ends the tour, and after
+  its last stop it says that it has ended.
 - **The path.** One glowing curve over a desert at dusk, with nine eras marked by gates. Each light is a
   dated event, coloured and tagged by the novel it comes from.
   - **Solid orbs** happen on the page.
@@ -40,20 +42,30 @@ npm run e2e       # browser tests against the build (see Tests below)
 - **The world.** Set pieces stand beside the events they belong to:
   - a Guild heighliner at the Guild's founding
   - Arrakeen and the Shield Wall, with ornithopters overhead and a landing field on the city's near edge.
-    When House Atreides takes Arrakis, its frigates come down onto that field one after another, and the
-    Atreides banners go up the poles once the first is down. When the house falls, fires burn through the city
-    under smoke, and the Harkonnen and Sardaukar frigates come down on the same field. Both landings start once
-    the camera has come to rest, and the guided tour stays until the last frigate is down (about 17 seconds)
+    The night Yueh betrays the Duke, the house shield over the Residency flickers and goes out; at the next
+    event fires burn through the city under smoke, and the Harkonnen and Sardaukar frigates come down on its
+    field
+  - House Atreides arriving: its frigates coming down one after another onto a landing field, and the
+    Atreides banners going up the poles once the first is down
+  - the Duke's inspection flight: a worm comes for a spice harvester whose carryall never arrives, his
+    ornithopters land beside it, the crew run to them, and they lift off before the worm takes the machine
+  - the dinner at the Residency: the great hall drawn as a cut-away, roof off, the long table under floating
+    glowglobes, the guests down both sides, the Duke at its head and Jessica at its foot
+  - Paul and Jessica crossing open sand to the rocks, drum sand booming under them, the thumper from their
+    Fremkit drumming behind to draw the worm, which takes it just after they reach the rock; at the next
+    event Stilgar's troop waits on and below that rock
   - a Harkonnen spice harvester and its carryall, on a spice field, in the eighty years of their fief
+
+  Scenes that play from the viewer's arrival (both landings, the rescue, the shield, the crossing, the battle)
+  start once the camera has come to rest, and the guided tour stays until each has played out, counted in
+  the scene's own time so a slow device still sees it through.
   - a Coriolis storm on the horizon when Paul wakes in the stilltent, an ornithopter flying into it
   - a thumper drumming for Paul's first maker, with the worm it called circling, a rider on its back
   - the Battle of Arrakeen, played through once the camera has come to rest on it (until then the wall stands
     whole, even while it is in view from the raid on Sietch Tabr): the family atomics flash against the Shield
     Wall, that stretch of it slumps into rubble and boulders, the storm pours through the gap, and Fremen
     ride in behind it on five worms, a file of riders on each, to fall on the Emperor's landed frigates,
-    where lasgun fire flickers. Then it sinks back into the sand and replays. The guided tour stays until the
-    charge has struck the camp (about 23 seconds), counted in the scene's own time so a slow device still sees
-    it through
+    where lasgun fire flickers. Then it sinks back into the sand and replays
   - sandworms, with wormsign: a mound of sand riding over the head while it runs just under the surface
   - a crysknife
   - the spice blow that takes Liet-Kynes
@@ -70,7 +82,8 @@ npm run e2e       # browser tests against the build (see Tests below)
   - the Idaho River, winding across a green flood plain (levelled, so no dune hides it from the path), with
     the Royal Road crossing it on a stone bridge. At Hwi Noree's event the wedding procession walks the road,
     his Royal Cart at its head and the Fish Speakers behind, up the ramp and over the bridge. From his death
-    the bridge is cut, his pale body lies in the current below it and the sandtrout spread from it
+    the bridge is cut, his body lies in the current below it and the sandtrout spread from it. It is the same
+    body in both, one definition at one size, so he is as large falling as riding
   - ships of the Scattering lifting off after his death
   - on Rakis in *Heretics*, pilgrims walking to Keen under a Priesthood ornithopter, and then Keen in ruins and
     burning as the Honored Matres destroy the planet, their attack ships passing over; on Chapterhouse, the
@@ -86,14 +99,16 @@ npm run e2e       # browser tests against the build (see Tests below)
   era, so it is always there. It keeps to the horizon behind the dioramas, never in front of them.
 
   The major landmarks carry a name in the scene, culled like every other label so they never pile up.
+  Labels also give way to the scene of the chosen event: another event's label that would lie over it is
+  hidden for as long as that event is chosen (its light stays, and pointing at it brings the label back).
   The Atreides banner is our own reading of the books, which give only "the green and black Atreides banner"
   and put a hawk on the ducal crest: black over green, with the crest's hawk displayed across the division in
   gold. It is deliberately not the 2021 film's banner, which is that studio's design.
 
   Each one only appears in the eras the books put it in. It rises from the sand as you arrive and sinks as you
   leave, so a snaking path never shows one era's props on another's horizon. Scenes (the storm, the thumper,
-  the breach, the landing, Paul's walk, the Preacher) are tighter still: they only show near their own event, which lets the crowded
-  stretch of *Dune* fit them all. The ground changes with the story:
+  the breach, the landings, the dinner, Paul's walk, the Preacher) are tighter still: they only show near their
+  own event, which lets the crowded stretch of *Dune* fit them all. The ground changes with the story:
   - it greens under Leto II, starting faintly in *Children of Dune*
   - it has no worms during his reign, when he is the last of them
   - it is scorched glass after the Honored Matres burn Rakis
@@ -116,16 +131,23 @@ npm run e2e       # browser tests against the build (see Tests below)
 - **Camera.** It travels along the golden path itself, riding beside the thread through every bend at the
   angle you've orbited to.
   - A step to a neighbouring event takes about two seconds.
-  - A jump across eras takes up to six seconds and pulls back a little at cruising speed.
-  - It eases in and out with no jolt at either end.
+  - A jump across eras takes up to six seconds. Beside the thread at that speed the view would swing
+    through every bend, so a long ride lifts off it, cruises high over the straightened line with the
+    heading held, and comes back down onto the thread at the far end.
+  - The pace follows what you see, not the distance covered: a turn of the view counts as travel, so the
+    ride slows through a bend and where the view comes round.
+  - It eases in and out with no jolt at either end, and a ride that takes over from one still in the air
+    (stepping on before the camera has arrived) keeps its speed.
+  - Switching the scale in mid-ride carries the camera along with the event as it slides.
 
 ### Two switches that exist to make a point
 
 **Story scale / true scale.** A linear time axis spends about 60% of its length on the ten nearly-empty
 millennia of the Corrino Imperium and squeezes the narratives of all six novels into about 0.1%. Story scale
 blends event rank with era so dense periods open up while order is kept and long gaps still look long. The
-crowded eras get more still: each step between events counts double in *Dune* and one and a half times in
-*Messiah*/*Children of Dune* and Leto II's reign, where the scenery is thickest. Flip to true scale to see
+crowded eras get more still: each step between events counts three and a half times in *Dune*, which takes
+about a third of the path, and one and a half times in *Messiah*/*Children of Dune* and Leto II's reign,
+where the scenery is thickest. Flip to true scale to see
 how little of Herbert's history his novels actually show.
 
 **Reign from 10193 / 10196.** On the page, Shaddam IV is deposed at the Battle of Arrakeen (10193).
@@ -214,7 +236,10 @@ and the scene runs on a fake clock, one fixed step per frame, so every run sees 
 - `smoke`: the intro, stepping, the tour, search, the reckoning switch, filters, with no console error
 - `phone`: the event card is a short sheet on a phone and folds down to a bar
 - `battle`: the Battle of Arrakeen waits for the camera to come back from the Sietch Tabr raid
-- `tour`: the guided tour stays at the landings until they have played out, and says so
+- `tour`: the guided tour stays at the landings until they have played out, and says so; choosing an
+  event yourself ends it; it says when it has run out of stops
+- `camera`: a jump across the eras lifts off the thread and holds its heading, stepping on in mid-ride
+  keeps the camera moving, and labels stay on their lights while it rides
 - `map`: the map of Arrakis opens from an event's place, names its places without overlap, and leads back
 - `scenes`: every scene stands in clear view where its event opens: at least half of its ground on screen,
   beside the card and out from under the labels' boxes. Dunes in front of a scene are not checked.
