@@ -25,13 +25,23 @@ export function watchErrors(page: Page): string[] {
   return errors;
 }
 
+interface Xyz {
+  x: number;
+  y: number;
+  z: number;
+}
+
 /** What `?e2e` exposes, typed as loosely as the tests use it. */
 export interface GoldenPathWindow {
   __goldenPath: {
     world: {
       isFlying(): boolean;
-      camera: unknown;
+      camera: { position: Xyz };
+      controls: { target: Xyz };
       renderer: { domElement: HTMLCanvasElement };
+    };
+    layer: {
+      labels: { el: HTMLElement; obj: { position: { clone(): { project(c: unknown): Xyz } }; center: { x: number } } }[];
     };
     props: {
       sceneSamples(id: string): { kind: string; points: { clone(): { project(c: unknown): { x: number; y: number; z: number } } }[] }[];

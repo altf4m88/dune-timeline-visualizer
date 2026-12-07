@@ -433,6 +433,8 @@ export class WorldProps {
    * the longest of its scenes that play out from the viewer's arrival, if it has any.
    */
   tourHold(eventId: string): { what: string; seconds: number } | null {
+    // On true scale the scenes are sunk out of sight: nothing plays, so there is nothing to wait for.
+    if (this.presence < 0.5) return null;
     let hold: { what: string; seconds: number } | null = null;
     for (const p of this.pieces) {
       if (p.event === eventId && p.hold && (!hold || p.holdFor! > hold.seconds)) hold = { what: p.hold, seconds: p.holdFor! };
@@ -856,11 +858,16 @@ export class WorldProps {
   /** `settled`: the camera is at rest (not riding to an event), so scenes that play from the viewer's arrival can begin. */
   update(time: number, dt: number, focusT: number, viewportHeight: number, pixelRatio: number, settled = true): void {
     const era = this.focusEra(focusT);
-    const ease = Math.min(dt * 1.4, 1);
+    const slow = Math.min(dt * 1.4, 1);
+    // A moment's scene has only the back half of the ride to its event to come up in, under a
+    // second on a step from a neighbour, and plays from the camera's arrival: at an era's pace it
+    // would start a quarter sunk in the sand and still growing.
+    const quick = Math.min(dt * 3.2, 1);
     for (const piece of this.pieces) {
       const w = piece.window;
       const near = !w || (focusT >= w[0] && focusT <= w[1]);
       const target = era !== null && piece.eras.includes(era) && near ? 1 : 0;
+      const ease = w ? quick : slow;
       piece.vis = (piece.vis ?? 0) + (target - (piece.vis ?? 0)) * ease;
       if (Math.abs(target - piece.vis) < 1e-3) piece.vis = target;
     }

@@ -13,6 +13,15 @@ const easeInOutCubic = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2
 const easeOutCubic = (x: number) => 1 - Math.pow(1 - x, 3);
 /** Zero velocity and zero acceleration at both ends: the gentlest start and landing. */
 const smootherstep = (x: number) => x * x * x * (x * (x * 6 - 15) + 10);
+/** The steepest start `flyAlong` takes: beyond it the curve below would overshoot its end. */
+const MAX_LEAD = 2.4;
+/**
+ * The same landing, but already under way at the start: `lead` is its speed there, as a multiple of
+ * the flight's average speed (0 gives `smootherstep`). For a flight that takes over from one still
+ * in the air, so the camera keeps its pace instead of stopping dead and setting off again.
+ */
+const leadIn = (lead: number) => (x: number) =>
+  x * (lead + x * x * (10 - 6 * lead + x * (8 * lead - 15 + x * (6 - 3 * lead))));
 
 /** Writes the eye and target for progress k in [0, 1] along a route. */
 export type RouteSampler = (k: number, eye: THREE.Vector3, target: THREE.Vector3) => void;
@@ -29,6 +38,8 @@ interface Flight {
   arc: number;
   ease: (x: number) => number;
   done?: () => void;
+  /** What it is headed for, when the caller has said. */
+  goal?: string;
 }
 
 /** Hops shorter than this are quick ease-out glides; longer ones accelerate, lift and settle. */
@@ -53,6 +64,9 @@ export class World {
   private readonly bloom: UnrealBloomPass;
   private readonly fog: THREE.FogExp2;
   private flight: Flight | null = null;
+  /** How fast the eye is being flown, in units a second; zero when no flight is moving it. */
+  readonly velocity = new THREE.Vector3();
+  private readonly eyeBefore = new THREE.Vector3();
   private readonly viewOffset = new THREE.Vector2();
   private readonly viewOffsetTarget = new THREE.Vector2();
   width = 1;
@@ -173,6 +187,16 @@ export class World {
     return this.flight !== null;
   }
 
+  /** Say what the flight just begun is headed for, so it can be told apart from any other. */
+  setGoal(goal: string): void {
+    if (this.flight) this.flight.goal = goal;
+  }
+
+  /** What the flight under way is headed for, if it was said; null at rest. */
+  goal(): string | null {
+    return this.flight?.goal ?? null;
+  }
+
   /**
    * Move eye and target together. Neighbouring events are a short glide that starts at speed and
    * settles; only a jump across eras lifts the camera a little so it doesn't plough through dunes.
@@ -198,9 +222,11 @@ export class World {
 
   /**
    * Follow a route (e.g. along the timeline's path) over `duration` seconds, eased so it leaves
-   * and arrives with no jolt. The route owns the shape; this only drives the clock.
+   * and arrives with no jolt. The route owns the shape; this only drives the clock. `lead` is the
+   * speed it starts at, as a multiple of its average speed: zero from rest, more when it takes over
+   * from a flight still in the air.
    */
-  flyAlong(sample: RouteSampler, duration: number, done?: () => void): void {
+  flyAlong(sample: RouteSampler, duration: number, done?: () => void, lead = 0): void {
     this.flight = {
       sample,
       fromEye: this.camera.position.clone(),
@@ -210,7 +236,7 @@ export class World {
       t: 0,
       duration: Math.max(duration, 0.001),
       arc: 0,
-      ease: smootherstep,
+      ease: lead > 0 ? leadIn(Math.min(lead, MAX_LEAD)) : smootherstep,
       done,
     };
   }
@@ -228,6 +254,7 @@ export class World {
 
   update(dt: number): void {
     const f = this.flight;
+    this.eyeBefore.copy(this.camera.position);
     if (f) {
       f.t = Math.min(f.t + dt / f.duration, 1);
       const k = f.ease(f.t);
@@ -243,6 +270,8 @@ export class World {
         f.done?.();
       }
     }
+    if (f && dt > 0) this.velocity.copy(this.camera.position).sub(this.eyeBefore).divideScalar(dt);
+    else this.velocity.set(0, 0, 0);
     this.controls.update();
 
     // Never under the sand.

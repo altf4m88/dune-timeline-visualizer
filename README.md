@@ -22,7 +22,9 @@ npm run e2e       # browser tests against the build (see Tests below)
   walks on through the great moments to *Chapterhouse*, and the ten thousand years before are there to explore
   (a tour started from any chosen moment goes on from there). A link to an event (`#jamis-duel`) skips all of
   it and goes straight there. While touring, a ring round the Tour button fills as each stop's time runs out,
-  and where a scene holds the tour (a landing, the battle) a line says what it is waiting for.
+  and where a scene holds the tour (a landing, the battle) a line says what it is waiting for. Choosing an
+  event yourself (a light, the card's Earlier and Later, search, the arrow keys) ends the tour, and after
+  its last stop it says that it has ended.
 - **The path.** One glowing curve over a desert at dusk, with nine eras marked by gates. Each light is a
   dated event, coloured and tagged by the novel it comes from.
   - **Solid orbs** happen on the page.
@@ -127,8 +129,14 @@ npm run e2e       # browser tests against the build (see Tests below)
 - **Camera.** It travels along the golden path itself, riding beside the thread through every bend at the
   angle you've orbited to.
   - A step to a neighbouring event takes about two seconds.
-  - A jump across eras takes up to six seconds and pulls back a little at cruising speed.
-  - It eases in and out with no jolt at either end.
+  - A jump across eras takes up to six seconds. Beside the thread at that speed the view would swing
+    through every bend, so a long ride lifts off it, cruises high over the straightened line with the
+    heading held, and comes back down onto the thread at the far end.
+  - The pace follows what you see, not the distance covered: a turn of the view counts as travel, so the
+    ride slows through a bend and where the view comes round.
+  - It eases in and out with no jolt at either end, and a ride that takes over from one still in the air
+    (stepping on before the camera has arrived) keeps its speed.
+  - Switching the scale in mid-ride carries the camera along with the event as it slides.
 
 ### Two switches that exist to make a point
 
@@ -226,7 +234,10 @@ and the scene runs on a fake clock, one fixed step per frame, so every run sees 
 - `smoke`: the intro, stepping, the tour, search, the reckoning switch, filters, with no console error
 - `phone`: the event card is a short sheet on a phone and folds down to a bar
 - `battle`: the Battle of Arrakeen waits for the camera to come back from the Sietch Tabr raid
-- `tour`: the guided tour stays at the landings until they have played out, and says so
+- `tour`: the guided tour stays at the landings until they have played out, and says so; choosing an
+  event yourself ends it; it says when it has run out of stops
+- `camera`: a jump across the eras lifts off the thread and holds its heading, stepping on in mid-ride
+  keeps the camera moving, and labels stay on their lights while it rides
 - `map`: the map of Arrakis opens from an event's place, names its places without overlap, and leads back
 - `scenes`: every scene stands in clear view where its event opens: at least half of its ground on screen,
   beside the card and out from under the labels' boxes. Dunes in front of a scene are not checked.
