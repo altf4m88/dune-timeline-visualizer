@@ -127,6 +127,7 @@ export class TimelineLayer {
   private layers: Layers = { novels: true, lifelines: false, conflicts: true };
   private hovered: string | null = null;
   private selected: string | null = null;
+  private keepClear: THREE.Vector3[] = [];
   private placement: Placement | null = null;
   private focusT = 0;
   /** focusT the lifespan labels were last placed for; NaN forces a re-place. */
@@ -557,6 +558,14 @@ export class TimelineLayer {
     if (next) next.label.el.classList.add('is-hover');
   }
 
+  /**
+   * Points in the world that boxed labels are to stay off: the ground the chosen event's scene
+   * stands on. Another event's label is hidden rather than left lying over what is being shown.
+   */
+  setKeepClear(points: THREE.Vector3[]): void {
+    this.keepClear = points;
+  }
+
   setSelected(id: string | null): void {
     const prev = this.selected ? this.byId.get(this.selected) : undefined;
     if (prev) prev.label.el.classList.remove('is-selected');
@@ -639,11 +648,20 @@ export class TimelineLayer {
     const placed: number[] = [...blocked];
     const edge = 6;
     const camPos = camera.position;
-    const cands: { l: LabelEntry; pri: number; x: number; y: number }[] = [];
+    const cands: { l: LabelEntry; pri: number; x: number; y: number; yields: boolean }[] = [];
     const v = this.tmp;
+    // Where the chosen event's scene is on screen, as [x, y] pairs.
+    const clear: number[] = [];
+    for (const p of this.keepClear) {
+      v.copy(p).project(camera);
+      if (v.z >= -1 && v.z <= 1) clear.push((v.x * 0.5 + 0.5) * width, (-v.y * 0.5 + 0.5) * height);
+    }
     for (const l of this.labels) {
       let want = l.enabled();
       let pri = 0;
+      // A label drawn on a box gives way to the chosen event's scene, unless it is that event's
+      // own or the one under the pointer. Names in bare text (eras, landmarks) let it show through.
+      let yields = false;
       if (want) {
         const d = l.obj.position.distanceTo(camPos);
         const isActive = l.eventId !== undefined && (l.eventId === this.hovered || l.eventId === this.selected);
@@ -664,6 +682,7 @@ export class TimelineLayer {
         // event's own label wins a collision with one.
         const base = l.kind === 'era' ? 4000 : l.kind === 'novel' ? 2500 : l.kind === 'landmark' ? 2200 : l.importance * 900;
         pri = isActive ? 1e6 : base - (l.kind === 'landmark' ? d * 0.6 : d);
+        yields = !isActive && (l.kind === 'event' || l.kind === 'novel' || l.kind === 'conflict');
       }
       if (!want) {
         this.setShown(l, false);
@@ -674,7 +693,7 @@ export class TimelineLayer {
         this.setShown(l, false);
         continue;
       }
-      cands.push({ l, pri, x: (v.x * 0.5 + 0.5) * width, y: (-v.y * 0.5 + 0.5) * height });
+      cands.push({ l, pri, x: (v.x * 0.5 + 0.5) * width, y: (-v.y * 0.5 + 0.5) * height, yields });
     }
     cands.sort((a, b) => b.pri - a.pri);
     const pad = 3;
@@ -696,6 +715,14 @@ export class TimelineLayer {
       if (!clash) {
         for (let i = 0; i < placed.length; i += 4) {
           if (x0 < placed[i + 2] && x1 > placed[i] && y0 < placed[i + 3] && y1 > placed[i + 1]) {
+            clash = true;
+            break;
+          }
+        }
+      }
+      if (!clash && c.yields) {
+        for (let i = 0; i < clear.length; i += 2) {
+          if (clear[i] > x0 && clear[i] < x1 && clear[i + 1] > y0 && clear[i + 1] < y1) {
             clash = true;
             break;
           }

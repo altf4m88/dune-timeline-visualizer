@@ -171,6 +171,12 @@ export function createApp(): void {
     skyLight.layout(p, res);
     scrubber.layout(p, res);
     pathMesh.setBands(p.eras.map((t, i) => ({ t: i === 0 ? 0 : t, color: ERA_TONES[i % 2] })));
+    keepSceneClear();
+  }
+  /** Other events' labels stay off the chosen event's scene (on true scale there is none to see). */
+  function keepSceneClear(): void {
+    const id = state.selected;
+    layer.setKeepClear(id && storyWeight > 0.5 ? props.sceneSamples(id).flatMap((s) => s.points) : []);
   }
   applyPlacement(current);
 
@@ -508,6 +514,7 @@ export function createApp(): void {
     }
     state.selected = id;
     layer.setSelected(id);
+    keepSceneClear();
     scrubber.setSelected(id);
     if (id) {
       renderPanel();

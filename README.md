@@ -99,6 +99,8 @@ npm run e2e       # browser tests against the build (see Tests below)
   era, so it is always there. It keeps to the horizon behind the dioramas, never in front of them.
 
   The major landmarks carry a name in the scene, culled like every other label so they never pile up.
+  Labels also give way to the scene of the chosen event: another event's label that would lie over it is
+  hidden for as long as that event is chosen (its light stays, and pointing at it brings the label back).
   The Atreides banner is our own reading of the books, which give only "the green and black Atreides banner"
   and put a hawk on the ducal crest: black over green, with the crest's hawk displayed across the division in
   gold. It is deliberately not the 2021 film's banner, which is that studio's design.

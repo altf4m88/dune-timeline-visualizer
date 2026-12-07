@@ -534,7 +534,8 @@ export const SET_PIECES: SetPiece[] = [
     event: 'sandtrout-skin',
     eras: ['atreides-empire'],
     moment: 1,
-    lateral: 125,
+    // Far enough back that most of the run is inside the frame, and above the event's own label.
+    lateral: 175,
     // His run, across the view.
     footprint: [-150, -75, 0, 75, 150].map((x) => ({ x, z: -40, r: 26 })),
     note: 'Leto II in the sandtrout skin: the living membrane gives him strength and speed no man has, and he runs across the open sand faster than any animal.',
