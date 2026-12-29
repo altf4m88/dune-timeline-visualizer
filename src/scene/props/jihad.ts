@@ -22,6 +22,8 @@ export const WAR_SEEN = OVER + 4;
 /** Where the event's camera stands in the piece's own frame, near enough: what the worlds are strewn across the sky of. */
 const EYE = new THREE.Vector3(-10, 14, 250);
 const DEG = Math.PI / 180;
+/** The patch of that sky where the scene's name hangs, in degrees, which is left clear so it can be read. */
+const NAME = { az: 4.4, el: 10.2, halfWidth: 6.2, halfHeight: 1.15 };
 
 export interface World {
   at: THREE.Vector3;
@@ -43,6 +45,7 @@ export function strewn(): World[] {
     const size = (0.42 + 0.95 * rand() ** 2.4) * (1 - 0.35 * (out.length / WORLDS));
     const az = (rand() + rand() + rand() - 1.5) * 24;
     const el = 1.7 + rand() * 10.6;
+    if (Math.abs(az - NAME.az) < NAME.halfWidth + size && Math.abs(el - NAME.el) < NAME.halfHeight + size) continue;
     if (out.some((o) => Math.hypot(o.az - az, o.el - el) < (o.size + size) * 1.12 + 0.12)) continue;
     out.push({ az, el, size, d: 340 + rand() * 170 });
   }
