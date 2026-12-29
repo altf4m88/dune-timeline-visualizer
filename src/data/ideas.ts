@@ -100,7 +100,7 @@ export const IDEAS: Idea[] = [
   {
     event: 'alia-regency',
     thread: 'tribe',
-    text: 'The Fremen won an empire and moved to town. Some now go without stillsuits, and the old ways wear thin. Ibn Khaldun gave conquerors who settle in cities about three generations before the bond is gone. As a village saying in Dune has it: "Polish comes from the cities, wisdom from the desert."',
+    text: 'The Fremen won an empire and moved to town. Some now go without stillsuits, and the old ways wear thin. Ibn Khaldun gave conquerors who settle in cities about three generations before the bond is gone. As a village saying in Dune has it: "Polish comes from the cities; wisdom from the desert."',
   },
   {
     event: 'preacher-killed',
