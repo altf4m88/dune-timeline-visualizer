@@ -56,6 +56,37 @@ test.describe('for whoever asks for less motion', () => {
   });
 });
 
+test('the Jihad leaves once, and ninety worlds burn behind it', async ({ page }) => {
+  const errors = watchErrors(page);
+  await useSceneClock(page);
+  await page.goto('./?e2e#paul-emperor');
+  await draw(page, false);
+  await step(page, 3);
+  const war = () =>
+    page.evaluate(() => {
+      const { world, props } = (window as unknown as GoldenPathWindow).__goldenPath;
+      const w = props.war as { playing: boolean; over: boolean; clock: number; fleet: { ships: { group: { visible: boolean } }[] } };
+      return { flying: world.isFlying(), playing: w.playing, over: w.over, clock: w.clock, ships: w.fleet.ships.filter((s) => s.group.visible).length };
+    });
+  // It waits for the camera, its ships still on the ground.
+  expect(await war()).toMatchObject({ playing: false, clock: 0, ships: 5 });
+  await page.evaluate(() => (location.hash = 'muaddib-jihad'));
+  await stepUntil(page, async () => (await war()).playing, 8);
+  expect((await war()).flying).toBe(false);
+  const { what, seconds } = await page.evaluate(() => (window as unknown as GoldenPathWindow).__goldenPath.props.tourHold('muaddib-jihad')!);
+  expect(what).toContain('ninety worlds');
+  // It draws, worlds alive and worlds burning: they are a shader of their own.
+  await step(page, 14);
+  await draw(page, true);
+  await step(page, 0.2);
+  await draw(page, false);
+  expect((await war()).over).toBe(false);
+  // By the time the tour goes on, all of them are out, and no ship has come back.
+  await step(page, seconds - 14);
+  expect(await war()).toMatchObject({ over: true, ships: 0 });
+  expect(errors.filter((e) => /shader|program|pageerror|TypeError/i.test(e))).toEqual([]);
+});
+
 test('the end of Paul’s reign is played out in front of the viewer, scene by scene', async ({ page }) => {
   const errors = watchErrors(page);
   await useSceneClock(page);

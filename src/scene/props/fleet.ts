@@ -6,12 +6,16 @@ import { SHIP_STANDS, buildShip, type Ship, type ShipStyle } from './ships';
 import { surface } from './surface';
 
 const steel = surface({ grain: 'hull', dust: 0.3, vertexColors: true, metalness: 0.45, roughness: 0.6 });
-const padLight = glow('#ffd28a', 2);
+const LAMP = '#ffd28a';
+const padLight = glow(LAMP, 2);
 
 /** One launch cycle, in seconds: spool up on the pad, lift, climb out of sight. */
 const CYCLE = 18;
 const SPOOL = 3;
 const CLIMB_END = 16;
+/** Leaving for good: seconds between one ship and the next, and before the first. */
+const PARTING = 2.3;
+const FIRST_AWAY = 0.6;
 /** Landing: seconds from first sight to touchdown, and between one ship and the next. */
 const DESCENT = 10;
 const STAGGER = 2.6;
@@ -41,12 +45,17 @@ export interface FleetOptions {
    * first is down.
    */
   landing?: boolean;
+  /**
+   * Lifting off one after another from the camera's arrival, once: they stand on the pads until
+   * then, and none comes back.
+   */
+  once?: boolean;
 }
 
 /** Two service gantries behind the apron: lattice towers with arms out over the pads. */
-function buildGantries(): THREE.Object3D[] {
+function buildGantries(lamp: THREE.Material): THREE.Object3D[] {
   const kit = new Kit();
-  const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.8, 8, 6), padLight, 6);
+  const lamps = new THREE.InstancedMesh(new THREE.SphereGeometry(0.8, 8, 6), lamp, 6);
   const m = new THREE.Matrix4();
   [-60, 60].forEach((x, n) => {
     const paint = '#6a5f55';
@@ -81,6 +90,9 @@ export class Fleet {
   readonly group = new THREE.Group();
   private readonly ships: Berth[] = [];
   private readonly landing: boolean;
+  private readonly once: boolean;
+  /** The lamps of this field: its own, when they are to go out. */
+  private readonly lamp: THREE.MeshBasicMaterial;
   /** Banners on the poles, with how high each flies when fully up. */
   private readonly flags: { flag: THREE.Object3D; top: number }[] = [];
   private readonly tmp = new THREE.Vector3();
@@ -89,8 +101,10 @@ export class Fleet {
   private clock = 0;
   private seen = false;
 
-  constructor({ banners, styles = ['hawk'], landing = false, slots, poles, gantries = true }: FleetOptions) {
+  constructor({ banners, styles = ['hawk'], landing = false, once = false, slots, poles, gantries = true }: FleetOptions) {
     this.landing = landing;
+    this.once = once;
+    this.lamp = once ? padLight.clone() : padLight;
     // Banner poles around the apron and two service gantries.
     poles ??= [
       [-120, 40],
@@ -109,7 +123,7 @@ export class Fleet {
       const flag = pole.getObjectByName('flag');
       if (flag) this.flags.push({ flag, top: flag.position.y });
     }
-    if (gantries) this.group.add(...buildGantries());
+    if (gantries) this.group.add(...buildGantries(this.lamp));
 
     slots ??= [
       [-90, -10],
@@ -123,22 +137,24 @@ export class Fleet {
       const s = buildShip(styles[i % styles.length], banners);
       const slot = new THREE.Vector3(x, SHIP_STANDS, z);
       // A ring of landing lights on each pad.
-      const ring = new THREE.InstancedMesh(ringGeo, padLight, 12);
+      const ring = new THREE.InstancedMesh(ringGeo, this.lamp, 12);
       const m = new THREE.Matrix4();
       for (let k = 0; k < 12; k++) {
         const a = (k / 12) * Math.PI * 2;
         ring.setMatrixAt(k, m.makeTranslation(x + Math.cos(a) * 24, 0.3, z + Math.sin(a) * 24));
       }
       this.group.add(ring, s.group);
-      const phase = landing ? i * STAGGER : (i * CYCLE) / slots.length;
+      const phase = landing ? i * STAGGER : once ? FIRST_AWAY + i * PARTING : (i * CYCLE) / slots.length;
       this.ships.push({ ...s, slot, heading: 0.25 - i * 0.12, phase });
     });
   }
 
   /** Pose a launching ship at `time`; returns its thrust and whether its engines are firing. */
   private launch(ship: Berth, time: number): { thrust: number; firing: boolean } {
-    const u = (time + ship.phase) % CYCLE;
+    const u = this.once ? Math.max(this.clock - ship.phase, 0) : (time + ship.phase) % CYCLE;
     const g = ship.group;
+    g.visible = u < CYCLE;
+    if (!g.visible) return { thrust: 0, firing: false };
     let scale = 1;
     let thrust = 1;
     if (u < SPOOL) {
@@ -185,6 +201,11 @@ export class Fleet {
     return Math.max(down, this.flags.length ? HOIST + 6 : 0);
   }
 
+  /** Turn the field's own lamps up or down, 0..1. */
+  lamps(k: number): void {
+    this.lamp.color.set(LAMP).multiplyScalar(2 * k + 0.02);
+  }
+
   /** Back to the start, for a fleet inside another piece that hides it without hiding this group. */
   rewind(): void {
     this.seen = false;
@@ -193,7 +214,7 @@ export class Fleet {
   /**
    * `arrived`: the camera has settled on this fleet's event. A landing waits for it, so it plays
    * from the top in front of the viewer rather than while the camera is still on its way or looking
-   * elsewhere; a launch runs on its own clock and ignores it.
+   * elsewhere, and so does a fleet that leaves only once; a launch on a loop ignores it.
    */
   update(time: number, dt: number, dust: Particles, exhaust: Particles, arrived = true): void {
     if (!this.group.visible) {
@@ -203,7 +224,7 @@ export class Fleet {
     if (!this.seen) {
       // Nothing has come down yet; the clock starts when the camera arrives.
       this.clock = 0;
-      this.seen = !this.landing || arrived;
+      this.seen = !(this.landing || this.once) || arrived;
     } else {
       this.clock += dt;
     }

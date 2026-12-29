@@ -148,6 +148,8 @@ export interface SetPiece {
     height: number;
     /** What is written under the title until the camera comes to the piece's own event, if not `sub`. */
     before?: string;
+    /** What it is called once its scene has played out, if that changes what it is. */
+    after?: { title: string; sub: string };
   };
   /** Why it is here, in the books' terms. */
   note: string;
@@ -268,8 +270,9 @@ export const SET_PIECES: SetPiece[] = [
     kind: 'jihad-fleet',
     event: 'muaddib-jihad',
     eras: ['atreides-empire'],
-    // The Jihad setting out, over its first years: gone by the time of Dune Messiah, which needs the ground.
+    // The Jihad setting out, and what it leaves: gone by the time of Dune Messiah, which needs the ground.
     moment: 2,
+    hold: 'until the last of the ninety worlds is dark',
     lateral: 190,
     footprint: [
       { x: -70, z: -10, r: 85 },
@@ -277,8 +280,13 @@ export const SET_PIECES: SetPiece[] = [
     ],
     pad: { tint: '#4b443d', amount: 0.6 },
     padRadius: 150,
-    label: { title: 'The Jihad sets out', sub: 'under the green and black', height: 60 },
-    note: "Atreides ships lifting off under the green and black banner Paul sees at the head of his jihad's legions in Dune.",
+    label: {
+      title: 'The Jihad sets out',
+      sub: 'under the green and black',
+      after: { title: 'Ninety worlds', sub: 'sterilized in his name' },
+      height: 60,
+    },
+    note: "Atreides ships leaving under the green and black banner Paul sees at the head of his jihad's legions in Dune, and not coming back; and over the empty field one world for each of the ninety planets he counts as sterilized in Dune Messiah, alive until the fire goes round it. The number is Herbert's. That they hang in one sky is not.",
   },
   {
     kind: 'keep',

@@ -13,6 +13,7 @@ import { SareerCitadel, buildKeep } from './citadels';
 import { Exodus } from './exodus';
 import { FamineTimes } from './famine';
 import { Fleet } from './fleet';
+import { HolyWar, WAR_SEEN } from './jihad';
 import { BATTLE_SEEN, ShieldWallBreach } from './battle';
 import { ImperialCamp } from './camp';
 import { IdahoRiver } from './river';
@@ -170,7 +171,8 @@ export class WorldProps {
   private readonly heighliners: Heighliner[] = [];
   private readonly city = new Arrakeen();
   private readonly harvester = new Harvester();
-  private readonly fleet = new Fleet({ banners: true });
+  private readonly war = new HolyWar();
+  private warPiece: Piece | null = null;
   private readonly citadel = new SareerCitadel();
   private citadelPiece: Piece | null = null;
   private readonly storm = new CoriolisStorm();
@@ -332,7 +334,9 @@ export class WorldProps {
           this.group.add(piece.creature.group);
           break;
         case 'jihad-fleet':
-          piece.object = this.fleet.group;
+          piece.object = this.war.group;
+          piece.holdFor = WAR_SEEN;
+          this.warPiece = piece;
           break;
         case 'keep':
           piece.object = buildKeep();
@@ -534,9 +538,11 @@ export class WorldProps {
           break;
       }
       if (spec.label && labeler) {
-        const { title, sub, before } = spec.label;
+        const { title, sub, before, after } = spec.label;
         const early = () => this.focusT < (piece.own?.[0] ?? -Infinity);
-        piece.labelObjs = [labeler(title, sub, () => this.amount(piece) > 0.6 && !(before && early()))];
+        const late = () => !!after && piece === this.warPiece && this.war.over;
+        piece.labelObjs = [labeler(title, sub, () => this.amount(piece) > 0.6 && !(before && early()) && !late())];
+        if (after) piece.labelObjs.push(labeler(after.title, after.sub, () => this.amount(piece) > 0.6 && late()));
         if (before) piece.labelObjs.push(labeler(title, before, () => this.amount(piece) > 0.6 && early()));
       }
       if (piece.hold && !piece.holdFor) throw new Error(`${spec.kind} holds the tour but does not say for how long`);
@@ -1133,7 +1139,7 @@ export class WorldProps {
     for (const h of this.heighliners) h.update(time);
     if (this.city.group.visible) this.city.update(time);
     this.harvester.update(time, dt, this.dust, this.spice);
-    this.fleet.update(time, dt, this.dust, this.exhaust);
+    this.war.update(time, dt, this.dust, this.exhaust, this.arrivedAt(this.warPiece, focusT, settled));
     this.storm.update(time, dt, this.dust);
     this.breach.update(time, dt, this.dust, this.spice, this.smoke, this.arrivedAt(this.breachPiece, focusT, settled));
     if (this.wrapped.get(this.thumper.group)?.visible) this.thumper.update(time, this.dust);

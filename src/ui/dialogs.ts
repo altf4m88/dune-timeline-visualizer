@@ -7,13 +7,24 @@ import {
   NOVEL_COLOR,
   formatRange,
 } from '../timeline/format';
+import { IDEAS, THREADS, THRESHOLDS, type ThreadId } from '../data/ideas';
+import type { NovelId } from '../data/types';
 import { h } from './dom';
 import { primerSections } from './primer';
 
 /** A link out of the app, in a new tab that gets no handle back on this one. */
 const outLink = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text);
 
-export function renderAbout(root: HTMLElement, res: Resolved, onClose: () => void): void {
+export function renderAbout(
+  root: HTMLElement,
+  res: Resolved,
+  onClose: () => void,
+  go: { event: (id: string) => void; novel: (id: NovelId) => void },
+): void {
+  const leave = (fn: () => void) => () => {
+    onClose();
+    fn();
+  };
   root.replaceChildren(
     h(
       'div',
@@ -25,6 +36,43 @@ export function renderAbout(root: HTMLElement, res: Resolved, onClose: () => voi
         h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: onClose }, '×'),
       ),
       h('section', null, h('h3', null, 'The world of Dune, in brief'), ...primerSections('h4')),
+      h(
+        'section',
+        null,
+        h('h3', null, 'What it is all about'),
+        h(
+          'p',
+          null,
+          'Some cards end in a reading: what the moment means, as against what happens in it. The readings are ours, not the books\'. Each belongs to one of six threads that run from the first novel to the last, and can be followed from card to card.',
+        ),
+        h(
+          'ul',
+          { class: 'thread-list' },
+          ...(Object.keys(THREADS) as ThreadId[]).map((id) =>
+            h(
+              'li',
+              null,
+              h('button', { class: 'link-btn', onclick: leave(() => go.event(IDEAS.find((i) => i.thread === id)!.event)) }, THREADS[id].name),
+              h('span', null, ` ${THREADS[id].asks}`),
+            ),
+          ),
+        ),
+        h('p', null, 'And each novel asks a question of its own:'),
+        h(
+          'ul',
+          { class: 'thread-list' },
+          ...res.novels.map((n) =>
+            h(
+              'li',
+              { style: `--c:${NOVEL_COLOR[n.id]}` },
+              h('span', { class: 'swatch' }),
+              ' ',
+              h('button', { class: 'link-btn', onclick: leave(() => go.novel(n.id)) }, n.title),
+              h('span', null, ` ${THRESHOLDS[n.id].question}`),
+            ),
+          ),
+        ),
+      ),
       h(
         'section',
         null,

@@ -23,8 +23,8 @@ npm run e2e       # browser tests against the build (see Tests below)
   (a tour started from any chosen moment goes on from there). A link to an event (`#jamis-duel`) skips all of
   it and goes straight there. While touring, a ring round the Tour button fills as each stop's time runs out,
   and where a scene holds the tour (a landing, the battle) a line says what it is waiting for. A stop lasts
-  as long as its card takes to read (about four words a second after a first look, between 6.5 and 22
-  seconds), or as long as its scene takes to play out if that is longer: some fifteen minutes for the whole
+  as long as its card takes to read (about four words a second after a first look, between 6.5 and 30
+  seconds), or as long as its scene takes to play out if that is longer: some twenty minutes for the whole
   tour. `→` moves on to the next stop sooner. Turning or zooming the camera does not end it: the ride and the
   stay go on, though it waits until you let go. Choosing an event yourself (a light, the card's Earlier and
   Later, search, `←`) does, and after its last stop it says that it has ended.
@@ -38,8 +38,16 @@ npm run e2e       # browser tests against the build (see Tests below)
   breaks and resumes across all six books.
 - **Red arcs** join statements of Herbert's that cannot both be true.
 - **Scrubber.** A flat minimap of the whole timeline. Drag it to walk the path.
-- **Words from the books.** A few events of *Dune Messiah* carry one short line from the novel on their card,
-  with the name of whoever says it.
+- **What it is about.** Herbert wrote these books as a warning, and the timeline says so in three places.
+  - *At the door of each novel* the tour stops for one question the book asks, what to watch for in it, and one
+    line that is Herbert's or the novel's own, with its source. The novel's mark on any card leads back there.
+  - *About a third of the cards* end in **a reading**: what the moment means, as against what happens in it. Each
+    belongs to one of six threads (the hero, faith, blood, the tribe, foresight, consequences) and leads on to
+    the next card of its thread. The readings are this project's interpretation, not Herbert's text, and they are
+    kept in a file of their own, `src/data/ideas.ts`, apart from the sourced events.
+  - *The Jihad* is staged as what it cost, not as a departure (see The world, below).
+- **Words from the books.** A few events carry one short line from the novel on their card, with the name of
+  whoever says it.
 - **On a phone** an event's card is a short sheet along the bottom, no more than about 30% of the screen, with
   the story first. Tap its handle or swipe it down to collapse it to a slim bar (title and year, ‹ › to step),
   so the scene above shows whole; tap the title or swipe up to open it again. It stays as you left it from one
@@ -85,7 +93,9 @@ npm run e2e       # browser tests against the build (see Tests below)
   - a crysknife
   - the spice blow that takes Liet-Kynes
   - thinking-machine wreckage from the Jihad
-  - Atreides ships lifting off under the green and black banner as Muad'Dib's Jihad sets out
+  - Muad'Dib's Jihad: Atreides ships lift off under the green and black banner, and none comes back. Over the
+    empty field hang ninety living worlds, the number Paul gives in *Dune Messiah*; fire takes one, then a few,
+    then all the rest, until the sky is full of cinders. (The number is Herbert's; one sky holding them all is not)
   - the Keep, which carries Muad'Dib's name while he reigns and Alia's after him
   - the conspiracy: four plotters under a vault on Wallach IX, with no light but the Navigator's tank. The Face
     Dancer among them wears one face after another, the last of them Irulan's, who is sitting there

@@ -21,8 +21,10 @@ import { PRIMER } from './data/primer';
 import { primerSections } from './ui/primer';
 import { Panel } from './ui/panel';
 import { Scrubber } from './ui/scrubber';
+import { Threshold } from './ui/threshold';
+import { THRESHOLDS, ideaOf } from './data/ideas';
 import { Search } from './ui/search';
-import { tourStaySeconds } from './tour';
+import { readingFrom, tourStaySeconds } from './tour';
 
 type ScaleMode = 'story' | 'true';
 
@@ -101,12 +103,13 @@ export function createApp(): void {
       state.categories.has(e.category)
     );
   };
+  // Until the scene exists (or if it never can), picking from a dialog just closes it.
+  let pick: (id: string) => void = () => {};
+  let ask: (id: NovelId) => void = () => {};
   const openAbout = () => {
-    renderAbout(aboutDlg, res, () => aboutDlg.close());
+    renderAbout(aboutDlg, res, () => aboutDlg.close(), { event: (id) => pick(id), novel: (id) => ask(id) });
     aboutDlg.showModal();
   };
-  // Until the scene exists (or if it never can), picking from the index just closes it.
-  let pick: (id: string) => void = () => {};
   const openIndex = () => {
     renderIndex(indexDlg, res, isVisible, (id) => pick(id), () => indexDlg.close());
     indexDlg.showModal();
@@ -158,6 +161,7 @@ export function createApp(): void {
     onSelect: (id) => select(id),
     onResize: () => updateViewOffset(),
     onPlace: (id) => openMap(id),
+    onNovel: (id) => openDoor(id),
     onLeaveMap: () => closeMap(),
     onMapOverview: () => showPlace(null),
   });
@@ -574,6 +578,7 @@ export function createApp(): void {
     // Any choice but the tour's own ends the tour: from the card, the search, the index, the
     // timeline bar or a link. The tour would otherwise wait for ever on the flight this replaces.
     if (!tour) stopTour();
+    closeDoor();
     // Choosing an event from anywhere (the map's own cards, search, the index) goes back to the path.
     if (id && mapOpen) leaveMap();
     if (id && !res.byId.has(id)) id = null;
@@ -679,6 +684,7 @@ export function createApp(): void {
 
   function openMap(place: string | null = null): void {
     stopTour();
+    closeDoor();
     arrakis ??= new ArrakisMap({ onPick: (id) => showPlace(id), eventsAt: (id) => eventsAt(id).length });
     if (!mapOpen) {
       mapOpen = true;
@@ -758,6 +764,8 @@ export function createApp(): void {
   /** How long the tour stays at the current stop, which the Tour button's ring counts down. */
   let tourStay = 1;
   let tourShown = -1;
+  /** When, at the current stop, the card is turned down to its reading, if it has one. */
+  let readingAt: number | null = null;
   /** Whether the hint is saying what the tour waits for, so moving on takes it away. */
   let holding = false;
   /** The stop the tour is on its way to; it has arrived once the camera is at rest there. */
@@ -781,9 +789,11 @@ export function createApp(): void {
     tourBtn.setAttribute('aria-pressed', 'false');
     tourProgress(0);
     endHold();
+    closeDoor();
   }
   function tourStep(): void {
     if (!state.touring) return;
+    readingAt = null;
     tourProgress(0);
     endHold();
     const list = visibleEvents().filter((e) => e.importance >= 2);
@@ -799,8 +809,42 @@ export function createApp(): void {
       flashHint('The tour ends here.');
       return;
     }
+    // Into another novel by way of its door: what it asks, before what happens in it.
+    if (next.novel !== cur?.novel && door !== next.novel) {
+      const t = THRESHOLDS[next.novel];
+      tourStay = tourStaySeconds({ title: t.question, summary: t.watch, quote: t.voice }, 0, reducedMotion.matches);
+      tourAt = elapsed + tourStay;
+      openDoor(next.novel);
+      return;
+    }
     tourStop = next.id;
     select(next.id, { tour: true });
+  }
+
+  // ── The doors of the novels ─────────────────────────────────────────────────────────────
+  const threshold = new Threshold($('#threshold'), $('#app'));
+  /** The novel at whose door we stand, if at one. */
+  let door: NovelId | null = null;
+  /** Something to say once the first of them is behind us. */
+  let beyondDoor: (() => void) | null = null;
+  function openDoor(id: NovelId): void {
+    const k = res.novels.findIndex((n) => n.id === id);
+    if (k < 0) return;
+    if (mapOpen) leaveMap();
+    door = id;
+    threshold.open(res.novels[k], k, state.touring ? { label: 'Go on', go: tourOn } : { label: 'Back', go: closeDoor });
+  }
+  function closeDoor(): void {
+    if (!door) return;
+    door = null;
+    threshold.close();
+    beyondDoor?.();
+    beyondDoor = null;
+  }
+  /** On to the tour's next stop without waiting out the stay. */
+  function tourOn(): void {
+    tourAt = null;
+    tourStep();
   }
   /**
    * The camera has come to rest at a stop: the stay there begins. Watched for in the frame loop
@@ -813,8 +857,9 @@ export function createApp(): void {
     // looks like the tour has stalled.
     const hold = props.tourHold(id);
     const ev = res.byId.get(id);
-    tourStay = ev ? tourStaySeconds(ev, hold?.seconds ?? 0, reducedMotion.matches) : 6.5;
+    tourStay = ev ? tourStaySeconds({ ...ev, idea: ideaOf(id)?.text }, hold?.seconds ?? 0, reducedMotion.matches) : 6.5;
     tourAt = elapsed + tourStay;
+    readingAt = ev && ideaOf(id) ? elapsed + readingFrom(ev) : null;
     if (hold) {
       showHint(`The tour stays here ${hold.what}.`);
       holding = true;
@@ -1106,6 +1151,11 @@ export function createApp(): void {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // Nothing to step through or tour until the desert is entered.
     if (!entered) return;
+    // Reading at a novel's door, off the tour: back is the only way.
+    if (door && !state.touring) {
+      if (e.key === 'Escape') closeDoor();
+      return;
+    }
     if (mapOpen) {
       if (e.key === 'Escape') {
         if (mapPlace) showPlace(null, false);
@@ -1126,8 +1176,7 @@ export function createApp(): void {
         // On the tour, → moves on to its next stop without waiting out the stay: a stop lasts as
         // long as its card takes an unhurried reader.
         if (state.touring && e.key === 'ArrowRight') {
-          tourAt = null;
-          tourStep();
+          tourOn();
           break;
         }
         stopTour();
@@ -1167,6 +1216,7 @@ export function createApp(): void {
   });
 
   pick = (id) => select(id);
+  ask = (id) => openDoor(id);
 
   // ── Intro ───────────────────────────────────────────────────────────────────────────────
   const initial = location.hash.slice(1);
@@ -1222,8 +1272,10 @@ export function createApp(): void {
     if (choice.map !== undefined) openMap(choice.map);
     else if (choice.at && res.byId.has(choice.at)) select(choice.at);
     else if (choice.tour) {
+      beyondDoor = () =>
+        state.touring &&
+        flashHint(coarsePointer.matches ? 'Look around as you like: the tour goes on. Tap its button to stop it.' : 'Look around as you like: the tour goes on. → moves on sooner, Space stops it.', 6000);
       startTour();
-      flashHint(coarsePointer.matches ? 'Look around as you like: the tour goes on. Tap its button to stop it.' : 'Look around as you like: the tour goes on. → moves on sooner, Space stops it.', 6000);
     } else if (res.byId.has(START)) select(START, { done: hint });
     else hint();
   }
@@ -1308,6 +1360,10 @@ export function createApp(): void {
       const id = tourStop;
       tourStop = null;
       tourArrived(id);
+    }
+    if (state.touring && readingAt !== null && elapsed >= readingAt) {
+      readingAt = null;
+      panel.showReading(!reducedMotion.matches);
     }
     if (state.touring && tourAt !== null) tourProgress(1 - Math.max(tourAt - elapsed, 0) / tourStay);
 

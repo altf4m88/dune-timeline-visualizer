@@ -322,6 +322,7 @@ export const EVENTS: TimelineEvent[] = [
     summary:
       "The Imperial Planetologist, secretly a Fremen leader, is left in the open desert by the Harkonnens. Dying, he hears his father's voice lecturing on ecology, then a spice blow swallows him. His dream of a green Arrakis outlives him by three thousand years.",
     people: ['Liet-Kynes', 'Pardot Kynes'],
+    quote: { text: 'No more terrible disaster could befall your people than for them to fall into the hands of a Hero.', by: "His father's voice, to the dying Kynes" },
   },
   {
     id: 'desert-crossing',

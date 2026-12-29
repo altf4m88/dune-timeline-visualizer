@@ -4,6 +4,9 @@ export interface CardText {
   summary: string;
   dateNote?: string;
   via?: string;
+  quote?: { text: string };
+  /** The reading of it the card adds, if it has one. */
+  idea?: string;
 }
 
 /** Words a second a card is read at: 240 a minute, an unhurried silent reading pace. */
@@ -14,13 +17,18 @@ const FIRST_LOOK = 2.5;
 const SHORTEST = 6.5;
 const SHORTEST_REDUCED_MOTION = 9;
 /** The longest a card alone keeps the tour: past this a reader is waiting, not reading. */
-const LONGEST_READ = 22;
+const LONGEST_READ = 30;
 
 export function cardWords(card: CardText): number {
-  return [card.title, card.summary, card.dateNote, card.via].reduce<number>(
+  return [card.title, card.summary, card.dateNote, card.via, card.quote?.text, card.idea].reduce<number>(
     (n, text) => n + (text ? text.trim().split(/\s+/).filter(Boolean).length : 0),
     0,
   );
+}
+
+/** Seconds into a stay by which what stands above the card's reading has been read. */
+export function readingFrom(card: CardText): number {
+  return FIRST_LOOK + cardWords({ title: card.title, summary: card.summary, quote: card.quote }) / READING_RATE;
 }
 
 /**
