@@ -171,6 +171,8 @@ export function renderAbout(
           h('dd', null, outLink('https://github.com/altf4m88', '@altf4m88')),
           h('dt', null, 'Instagram'),
           h('dd', null, outLink('https://www.instagram.com/altf4m8/', '@altf4m8')),
+          h('dt', null, 'Map of Arrakis'),
+          h('dd', null, 'after the map Dorothy de Fontaine drew for Dune'),
         ),
       ),
       h(

@@ -13,8 +13,8 @@ const [CU, CV] = MAP_CENTER;
 /** A great worm crosses the open desert now and then: where it goes under and comes out, in map units. */
 const WORMS: [number, number, number, number][] = [
   [-1.62, 0.86, -0.86, 1.2],
-  [-0.68, -0.42, -1.42, -0.2],
-  [0.36, 0.12, 0.86, 0.02],
+  [-0.8, -0.44, -1.5, -0.2],
+  [0.5, 0.16, 0.66, -0.26],
 ];
 /** How fast (world units a second), and how long the sand lies still between them (seconds). */
 const WORM_PACE = 15;
@@ -35,6 +35,7 @@ const PRIORITY: Record<PlaceKind, number> = {
   rock: 360,
   pointer: 330,
   pole: 320,
+  line: 310,
 };
 /** How far off the camera can be and still show a name, by kind. */
 const RANGE: Record<PlaceKind, number> = {
@@ -52,6 +53,7 @@ const RANGE: Record<PlaceKind, number> = {
   rock: 3200,
   pointer: 9000,
   pole: 4500,
+  line: 3600,
 };
 
 /** Names that stand higher over their place than their kind does: Arrakeen's clear of its keep, and the gap's behind it clear of Arrakeen's. */
@@ -296,6 +298,13 @@ export class ArrakisMap {
       });
       if (clear) l.obj.position.copy(l.spots[(l.spot = clear.i)]);
       this.show(l, !!clear);
+      // No other name lies over the chosen place.
+      if (l.place.id === this.selected) {
+        const c = this.v.copy(this.marker.position).project(camera);
+        const [x, y] = [(c.x * 0.5 + 0.5) * width, (-c.y * 0.5 + 0.5) * height];
+        const r = ((35 * this.around) / this.marker.position.distanceTo(camera.position)) * camera.projectionMatrix.elements[5] * height * 0.5;
+        placed.push(x - r * 0.75, y - r * 0.45, x + r * 0.75, y + r * 0.45);
+      }
     }
   }
 

@@ -105,7 +105,7 @@ export function buildSites(land: Land): { group: THREE.Group; glow: THREE.Color 
     if (p.id === 'arrakeen') {
       // The city lies below its house, in the shelter of the wall.
       keep(y, at);
-      city(y, rand, at.clone().add(new THREE.Vector3(0, 0, 9)), 37, 6, 210);
+      city(y, rand, at.clone().add(new THREE.Vector3(-9, 0, 10)), 33, 6, 190);
     } else if (p.kind === 'city') {
       works(y, rand, at);
       city(y, rand, at.clone().add(new THREE.Vector3(7, 0, 4)), 31, 4.6, 140);

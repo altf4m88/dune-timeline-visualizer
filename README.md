@@ -238,17 +238,19 @@ npm run e2e       # browser tests against the build (see Tests below)
   (`src/scene/props/surface.ts`), so there is no texture to download. On a machine that cannot keep up, the
   scene gives up some sharpness, then the shadows, and does not take them back (`src/scene/pace.ts`).
 - **The map of Arrakis.** The Map button (or `M`) swaps the path for the planet's north polar regions from
-  high in the air, after the map and Cartographic Notes in *Dune*: the Shield Wall round the Imperial Basin
-  with Arrakeen at its rim and the Old Gap cut through it, Carthag, Sietch Tabr, Mt. Idaho, the Polar Sink,
-  the false walls, Harg Pass and the shrine of Leto's skull, the Great Flat and the ergs, with every place
-  the map names and every altitude the book gives (heights exaggerated about twelve times, as relief models
-  are). It lies under the same dusk sky as the path, whatever the era: rock worn into gullies and ledges,
-  dune trains across the wind, long shadows from a low sun, towns with their lamps lit, now and then a
-  worm going by under the sand, and at the edge of what the book names only blown dust. Choosing a name
-  shows what the book says of it and the events that happen there; an event's card links to its place on
-  the map (`#map/arrakeen` links straight to one). It is our own model of the book's geography, not a copy
-  of its map: the names, where they lie and the stated heights are Herbert's, the shape of the land between
-  them is ours. Only events whose place the books make plain are linked.
+  high in the air, after the map Dorothy de Fontaine drew for *Dune* and the book's Cartographic Notes: one
+  broad highland, its outer edge the Shield Wall, from Sietch Tabr round to Gara Kulon, Pasty Mesa and False
+  Wall-South, with the Hagga and Imperial Basins sunk in it; Arrakeen under the wall and the Old Gap cut
+  through it; the Polar Sink and the worm line, the Great Flat and the ergs. It has every place the map
+  names and every altitude the book gives (heights exaggerated about twelve times, as relief models are).
+  The villages, sietches and testing stations that the map marks without naming are left out. It lies under
+  the same dusk sky as the path, whatever the era: rock worn into gullies and ledges, dune trains across the
+  wind, long shadows from a low sun, towns with their lamps lit, now and then a worm going by under the
+  sand, and at the edge of what the book names only blown dust. Choosing a name shows what the book says of
+  it and the events that happen there; an event's card links to its place on the map (`#map/arrakeen` links
+  straight to one). The names, where they lie, the edges of the high ground and the basins, and the stated
+  heights follow the book; the shape of the land within those edges, and everything about how it looks, is
+  ours. Only events whose place the books make plain are linked.
   - The land is worked out once, when the map is first opened (`src/scene/map/relief.ts`), its shadows
     with it, so they cost nothing as you fly over it; what is finer than its triangles is drawn in the
     shader (`src/scene/map/ground.ts`).

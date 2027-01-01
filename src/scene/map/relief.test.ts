@@ -27,8 +27,8 @@ describe('the map of Arrakis', () => {
     expect(Math.abs(at('broken-land') - 4600)).toBeLessThan(460);
     expect(at('hagga-basin')).toBeCloseTo(200, -1);
     expect(at('sihaya-ridge')).toBeGreaterThan(180);
-    expect(at('sihaya-ridge')).toBeLessThanOrEqual(224);
-    expect(altitudeAt(-0.625, -0.446)).toBeCloseTo(1200, -1);
+    expect(at('sihaya-ridge')).toBeLessThanOrEqual(234);
+    expect(altitudeAt(-0.66, -0.414)).toBeCloseTo(1200, -1);
     expect(at('polar-sink')).toBeCloseTo(-500, -1);
     expect(at('cielago')).toBeCloseTo(-200, -1);
     expect(at('red-chasm')).toBeLessThan(-1500);
@@ -49,8 +49,8 @@ describe('the map of Arrakis', () => {
     expect(Math.max(altitudeAt(u - 0.06, v + 0.02), altitudeAt(u + 0.06, v - 0.02))).toBeGreaterThan(2500);
   });
 
-  it('keeps the Shield Wall up to 4500 m, away from its named peaks', () => {
-    const walls = RELIEF.filter((f) => f.kind === 'ridge' && f.alt === 4500);
+  it.each([4500, 4800])('keeps the Shield Wall up to %i m, away from its named peaks', (limit) => {
+    const walls = RELIEF.filter((f) => f.kind === 'ridge' && f.alt === limit);
     const peaks = PLACES.filter((p) => p.kind === 'peak' || p.id === 'broken-land' || p.id === 'rimwall-west');
     let highest = 0;
     for (const w of walls) {
@@ -64,12 +64,32 @@ describe('the map of Arrakis', () => {
         }
       }
     }
-    expect(highest).toBeLessThanOrEqual(4500);
+    expect(highest).toBeLessThanOrEqual(limit);
     expect(highest).toBeGreaterThan(3500);
   });
 
+  it('is one broad highland from Sietch Tabr round to False Wall-South, as the map draws it', () => {
+    const way = [[-0.6, 0.79], [-0.4, 0.93], [-0.24, 1.02], [0, 0.96], [0.25, 0.905], [0.42, 0.9], [0.5, 0.82], [0.62, 0.66], [0.8, 0.6], [0.92, 0.45], [0.93, 0.25], [0.9, 0.05], [0.88, -0.2], [0.9, -0.36], [0.72, -0.48], [0.45, -0.545], [0.34, -0.545], [0.322, -0.514], [0.279, -0.458]];
+    for (let i = 1; i < way.length; i++) {
+      for (let k = 0; k <= 12; k++) {
+        const [u, v] = [0, 1].map((a) => way[i - 1][a] + (way[i][a] - way[i - 1][a]) * (k / 12));
+        expect(altitudeAt(u, v), `${u.toFixed(2)}, ${v.toFixed(2)}`).toBeGreaterThan(500);
+      }
+    }
+    // The basins lie in it, walled off from the open desert; the country between them is high.
+    for (const [u, v] of [[0.37, 0.61], [0.4, 0.49], [0.02, 0.66], [-0.17, 0.4]]) expect(altitudeAt(u, v), `${u}, ${v}`).toBeLessThan(260);
+    for (const [u, v] of [[0.08, 0.45], [-0.55, 0.58], [0.66, 0.5]]) expect(altitudeAt(u, v), `${u}, ${v}`).toBeGreaterThan(800);
+  });
+
+  it('builds its towns on level ground', () => {
+    for (const id of ['arrakeen', 'carthag', 'arsunt', 'tsimpo']) {
+      const [u, v] = place(id).at;
+      for (let a = 0; a < 6; a++) expect(Math.abs(altitudeAt(u + Math.cos(a) * 0.014, v + Math.sin(a) * 0.014) - at(id)), id).toBeLessThan(160);
+    }
+  });
+
   it('names a long wall only where the wall stands', () => {
-    const long = PLACES.filter((p) => p.along);
+    const long = PLACES.filter((p) => p.kind === 'ridge' && p.along);
     expect(long.map((p) => p.id)).toContain('shield-wall');
     for (const p of long) for (const q of [p.at, ...p.along!]) expect(altitudeAt(...q), `${p.id} at ${q}`).toBeGreaterThan(2000);
   });

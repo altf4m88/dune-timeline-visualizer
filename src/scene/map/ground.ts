@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { MAP_CENTER, MAP_RADIUS, PLACES } from '../../data/arrakis';
+import { MAP_CENTER, MAP_RADIUS, PLACES, WORM_LINE } from '../../data/arrakis';
 import { AIR_GLSL, breathe } from '../air';
 import { ergAt, flatAt, openness, sunlit, weathered, type Heights } from './relief';
 
@@ -86,6 +86,7 @@ const PARS = /* glsl */ `
   uniform float uZero;
   uniform vec4 uWorm;
   uniform float uWormUp;
+  uniform vec2 uWormLine[${WORM_LINE.length}];
   // Beds of rock, thick and thin, that sag and rise a little over the country.
   float bedding(vec2 p, float alt) { return alt / 260.0 + air_n2(p * 0.013) * 2.2 + air_n2(vec2(alt * 0.0031, 4.0)) * 2.4; }
   uniform vec3 uTrough, uFlank, uCrest, uSalt, uFlat, uSpice, uOchre, uRust, uBasalt, uStone, uIce, uGrid;
@@ -192,14 +193,14 @@ const COLOUR = /* glsl */ `
       float beds = bedding(vW, vAlt);
       float bed = air_h2(vec2(floor(beds), 3.0));
       float seam = smoothstep(0.0, 0.2, fract(beds)) * (1.0 - smoothstep(0.8, 1.0, fract(beds)));
-      vec3 stone = mix(uOchre, uRust, smoothstep(700.0, 2300.0, vAlt));
+      vec3 stone = mix(uOchre, uRust, smoothstep(450.0, 1700.0, vAlt));
       stone = mix(stone, uBasalt, smoothstep(2700.0, 4500.0, vAlt));
       stone = mix(stone, uStone, smoothstep(5600.0, 7600.0, vAlt));
       stone = mix(stone, uBasalt, 1.0 - smoothstep(-1500.0, -300.0, vAlt));
       float face = smoothstep(0.03, 0.2, slope);
       stone *= 1.0 + face * ((bed - 0.5) * 0.5 - 0.24 * (1.0 - seam)) + (mottle - 0.5) * 0.2;
-      // Sand lies on its benches.
-      stone = mix(stone, uFlank * 0.92, (1.0 - smoothstep(0.02, 0.11, slope)) * 0.55 * (1.0 - smoothstep(4200.0, 6200.0, vAlt)));
+      // Sand lies on its benches, and in drifts over the high country.
+      stone = mix(stone, uFlank * 0.92, (1.0 - smoothstep(0.02, 0.11, slope)) * mix(0.14, 0.52, smoothstep(0.35, 0.7, blown)) * (1.0 - smoothstep(4200.0, 6200.0, vAlt)));
       c = mix(c, stone, rock);
     }
     // The cap at the pole, ragged, and gone thin toward its edge.
@@ -225,6 +226,20 @@ const HAZE = /* glsl */ `
     float a2 = (atan(-map.x, -map.y) - uZero) / (PI / 6.0);
     float meridian = lines(a1, min(fwidth(a1), fwidth(a2))) * smoothstep(0.1, 0.2, r);
     float sixty = 1.0 - smoothstep(0.0, fwidth(r) * 1.6, abs(r - 1.0));
+    // The worm line, round the pole: a pen's width like the rest, and as unsteady as a hand.
+    float limit = 0.0;
+    if (r < 0.42) {
+      vec2 p = map + (vec2(air_n2(map * 34.0), air_n2(map * 34.0 + 20.0)) - 0.5) * 0.018;
+      float near = 9.0;
+      for (int i = 0; i < ${WORM_LINE.length}; i++) {
+        vec2 a = uWormLine[i];
+        vec2 e = uWormLine[(i + 1) % ${WORM_LINE.length}] - a;
+        vec2 q = p - a - e * clamp(dot(p - a, e) / dot(e, e), 0.0, 1.0);
+        near = min(near, dot(q, q));
+      }
+      limit = 1.0 - smoothstep(0.0, pix / ${SCALE.toFixed(1)} * 1.3, sqrt(near));
+    }
+    gl_FragColor.rgb += uGrid * limit * 0.17;
     gl_FragColor.rgb += uGrid * max(max(lat, meridian) * 0.05, sixty * 0.13) * (1.0 - 0.6 * rock);
   }
   vec3 dust = mix(uSkyHaze * 0.5, uSkyHorizon * 0.55 + uSkyGlow * 0.05, smoothstep(0.2, 0.8, cloud)) * (1.0 - 0.55 * smoothstep(uRadius * 0.9, uRadius * 2.0, edge));
@@ -302,6 +317,7 @@ export function buildGround({ heights }: Land): { group: THREE.Group; worm: { at
     uZero: { value: Math.atan2(obs[0], obs[1]) },
     uWorm: { value: worm.at },
     uWormUp: worm.up,
+    uWormLine: { value: WORM_LINE.map(([u, v]) => new THREE.Vector2(u, v)) },
   };
   for (const [k, c] of Object.entries(COLORS)) uniforms[k] = { value: new THREE.Color(c) };
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 });

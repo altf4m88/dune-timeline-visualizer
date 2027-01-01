@@ -43,6 +43,7 @@ const KIND_LABEL: Record<PlaceKind, string> = {
   depression: 'Depression',
   region: 'Region',
   pole: 'Pole',
+  line: 'Line on the map',
   pointer: 'Beyond the map',
 };
 

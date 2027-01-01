@@ -33,18 +33,34 @@ function toPath(u: number, v: number, path: Pt[]): { d: number; k: number } {
   return { d: best, k: bestK };
 }
 
+/** How far inside an outline (u, v) is: nothing on it, less than nothing outside it. */
+function within(u: number, v: number, outline: Pt[]): number {
+  let near = Infinity;
+  let inside = false;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [ax, ay] = outline[j];
+    const [bx, by] = outline[i];
+    const dx = bx - ax;
+    const dy = by - ay;
+    const t = Math.min(Math.max(((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy), 0), 1);
+    near = Math.min(near, (u - ax - dx * t) ** 2 + (v - ay - dy * t) ** 2);
+    if (ay > v !== by > v && u < ax + (dx * (v - ay)) / dy) inside = !inside;
+  }
+  return Math.sqrt(near) * (inside ? 1 : -1);
+}
+
 /** The box a shape's land lies in, so that most points need look at few shapes. */
 const boxes = new WeakMap<Relief, readonly [number, number, number, number]>();
 function boxOf(f: Relief): readonly [number, number, number, number] {
   let b = boxes.get(f);
   if (!b) {
-    const points = 'path' in f ? f.path : [f.at];
+    const points = 'path' in f ? f.path : 'outline' in f ? f.outline : [f.at];
     const [ru, rv] =
-      f.kind === 'ridge' ? [f.width / 0.72, f.width / 0.72]
+      'outline' in f ? [RAGGED, RAGGED]
+      : f.kind === 'ridge' ? [f.width / 0.72, f.width / 0.72]
       : f.kind === 'chasm' ? [f.width, f.width]
       : f.kind === 'peak' ? [f.radius * 2.8, f.radius * 2.8]
       : f.kind === 'plateau' ? [f.radius / 0.8, f.radius / 0.8]
-      : f.kind === 'sink' ? [f.radius[0] / (1 - f.ragged), f.radius[1] / (1 - f.ragged)]
       : typeof f.radius === 'number' ? [f.radius, f.radius]
       : f.radius;
     const us = points.map((p) => p[0]);
@@ -54,6 +70,9 @@ function boxOf(f: Relief): readonly [number, number, number, number] {
   }
   return b;
 }
+
+/** How far the edge of high ground wanders either side of its outline, in spurs and re-entrants. */
+const RAGGED = 0.014;
 
 /** 0 at the centre of an ellipse, 1 on its edge. */
 const ellipse = (u: number, v: number, at: Pt, r: Pt) => Math.hypot((u - at[0]) / r[0], (v - at[1]) / r[1]);
@@ -79,6 +98,19 @@ export function altitudeAt(u: number, v: number, relief: Relief[] = RELIEF): num
       case 'erg': {
         const m = 1 - smoothstep(0.55, 1, ellipse(u, v, f.at, f.radius));
         h += 70 * fbm(u * 18 - 5, v * 18 + 2, 2) * m;
+        break;
+      }
+      case 'highland': {
+        const d = within(u, v, f.outline) + RAGGED * 2 * (fbm(u * 34 + 9, v * 34 - 4, 3) - 0.5);
+        if (d <= 0) break;
+        // Broken country: hills of it, and valleys between them.
+        const hills = 1 - Math.abs(2 * fbm(u * 11 - 3, v * 11 + 8, 3) - 1);
+        h = Math.max(h, f.alt * (1 - f.rough * (1 - hills)) * smoothstep(0, f.edge, d));
+        break;
+      }
+      case 'hollow': {
+        const d = within(u, v, f.outline);
+        if (d > 0) h += (f.alt - h) * smoothstep(0, f.edge, d * (0.8 + 0.6 * fbm(u * 28 + 1, v * 28 + 6, 2)));
         break;
       }
       case 'ridge': {
@@ -120,11 +152,6 @@ export function altitudeAt(u: number, v: number, relief: Relief[] = RELIEF): num
       case 'notch': {
         const d = Math.hypot(u - f.at[0], v - f.at[1]) / f.radius;
         if (d < 1 && h > f.alt) h = f.alt + (h - f.alt) * smoothstep(0.15, 1, d);
-        break;
-      }
-      case 'sink': {
-        const e = ellipse(u, v, f.at, f.radius) * (1 - f.ragged + 2 * f.ragged * fbm(u * 6, v * 6, 2));
-        if (e < 1) h = Math.min(h, f.alt + (h - f.alt) * smoothstep(0.45, 1, e));
         break;
       }
       case 'chasm': {
